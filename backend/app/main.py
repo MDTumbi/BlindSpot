@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import asyncio
+import uuid
+from datetime import datetime, timezone
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from .models import Issue, ScanJob, ScanRequest, ScanSummary
+from .scanners.layer1_ui import run_layer1_scan
+from .storage import SCREENSHOTS_DIR, get_job, init_db, list_jobs, save_job
+
+app = FastAPI(title="BlindSpot API", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+init_db()
+app.mount("/screenshots", StaticFiles(directory=str(SCREENSHOTS_DIR)), name="screenshots")
+
+
+def _compute_summary(issues: list[Issue]) -> ScanSummary:
+    counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+    layer_counts: dict[str, int] = {"1": 0, "2": 0, "3": 0}
+    for issue in issues:
+        counts[issue.severity] = counts.get(issue.severity, 0) + 1
+        key = str(issue.layer)
+        layer_counts[key] = layer_counts.get(key, 0) + 1
+
+    penalty = (
+        counts["critical"] * 18
+        + counts["high"] * 10
+        + counts["medium"] * 4
+        + counts["low"] * 1
+    )
+    score = max(0, min(100, 100 - penalty))
+    return ScanSummary(
+        total_issues=len(issues),
+        critical=counts["critical"],
+        high=counts["high"],
+        medium=counts["medium"],
+        low=counts["low"],
+        layer_counts=layer_counts,
+        score=score,
+    )
+
+
+async def _execute_scan(job_id: str) -> None:
+    job = get_job(job_id)
+    if not job:
+        return
+
+    try:
+        job.status = "running"
+        job.progress_message = "Running Layer 1: UI & Accessibility scan..."
+        save_job(job)
+
+        all_issues: list[Issue] = []
+        screenshots: dict[str, str] = {}
+
+        if 1 in job.layers:
+            l1_issues, l1_shots = await run_layer1_scan(
+                job.url, job.job_id, SCREENSHOTS_DIR
+            )
+            all_issues.extend(l1_issues)
+            screenshots.update(l1_shots)
+
+        job.issues = all_issues
+        job.screenshots = screenshots
+        job.summary = _compute_summary(all_issues)
+        job.status = "completed"
+        job.progress_message = "Scan completed"
+        job.completed_at = datetime.now(timezone.utc).isoformat()
+        save_job(job)
+    except Exception as exc:
+        job.status = "failed"
+        job.error = str(exc)
+        job.progress_message = f"Failed: {exc}"
+        job.completed_at = datetime.now(timezone.utc).isoformat()
+        save_job(job)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "service": "blindspot-backend"}
+
+
+@app.post("/api/scans", response_model=ScanJob)
+async def create_scan(req: ScanRequest) -> ScanJob:
+    job_id = uuid.uuid4().hex[:10]
+    job = ScanJob(
+        job_id=job_id,
+        url=str(req.url),
+        layers=req.layers,
+        status="queued",
+        progress_message="Queued for scan",
+    )
+    save_job(job)
+    asyncio.create_task(_execute_scan(job_id))
+    return job
+
+
+@app.get("/api/scans", response_model=list[ScanJob])
+def get_scans() -> list[ScanJob]:
+    return list_jobs(limit=20)
+
+
+@app.get("/api/scans/{job_id}", response_model=ScanJob)
+def get_scan(job_id: str) -> ScanJob:
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Scan job not found")
+    return job
