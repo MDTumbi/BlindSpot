@@ -33,7 +33,7 @@ class Issue(BaseModel):
 
 class ScanRequest(BaseModel):
     url: HttpUrl
-    layers: list[Literal[1, 2, 3]] = Field(default_factory=lambda: [1])
+    layers: list[Literal[1, 2, 3]] = Field(default_factory=lambda: [1, 2])
     github_repo_url: Optional[str] = None
 
 
@@ -60,5 +60,6 @@ class ScanJob(BaseModel):
     error: Optional[str] = None
     summary: ScanSummary = Field(default_factory=ScanSummary)
     issues: list[Issue] = Field(default_factory=list)
+    discovered_endpoints: list[dict[str, Any]] = Field(default_factory=list)
     screenshots: dict[str, str] = Field(default_factory=dict)
     ai_report: Optional[str] = None

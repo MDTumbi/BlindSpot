@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .models import Issue, ScanJob, ScanRequest, ScanSummary
 from .scanners.layer1_ui import run_layer1_scan
+from .scanners.layer2_flows import run_layer2_scan
 from .storage import SCREENSHOTS_DIR, get_job, init_db, list_jobs, save_job
 
 app = FastAPI(title="BlindSpot API", version="0.1.0")
@@ -58,20 +59,31 @@ async def _execute_scan(job_id: str) -> None:
 
     try:
         job.status = "running"
-        job.progress_message = "Running Layer 1: UI & Accessibility scan..."
-        save_job(job)
-
         all_issues: list[Issue] = []
         screenshots: dict[str, str] = {}
+        discovered_endpoints: list[dict] = []
 
         if 1 in job.layers:
+            job.progress_message = "Running Layer 1: UI & Accessibility scan..."
+            save_job(job)
             l1_issues, l1_shots = await run_layer1_scan(
                 job.url, job.job_id, SCREENSHOTS_DIR
             )
             all_issues.extend(l1_issues)
             screenshots.update(l1_shots)
 
+        if 2 in job.layers:
+            job.progress_message = "Running Layer 2: Interactive Flows & Network scan..."
+            save_job(job)
+            l2_issues, l2_endpoints, l2_shots = await run_layer2_scan(
+                job.url, job.job_id, SCREENSHOTS_DIR
+            )
+            all_issues.extend(l2_issues)
+            discovered_endpoints.extend(l2_endpoints)
+            screenshots.update(l2_shots)
+
         job.issues = all_issues
+        job.discovered_endpoints = discovered_endpoints
         job.screenshots = screenshots
         job.summary = _compute_summary(all_issues)
         job.status = "completed"

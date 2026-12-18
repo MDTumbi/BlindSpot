@@ -63,14 +63,15 @@ const SEVERITY_STYLES: Record<string, string> = {
 
 export default function Home() {
   const [url, setUrl] = useState("https://example.com");
-  const [layers, setLayers] = useState<number[]>([1]);
+  const [layers, setLayers] = useState<number[]>([1, 2]);
   const [job, setJob] = useState<ScanJob | null>(null);
   const [recentJobs, setRecentJobs] = useState<ScanJob[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [viewportTab, setViewportTab] = useState<"desktop" | "mobile">("desktop");
+  const [viewportTab, setViewportTab] = useState<"desktop" | "mobile" | "flow">("desktop");
   const [showAnnotated, setShowAnnotated] = useState(true);
   const [severityFilter, setSeverityFilter] = useState<string>("all");
+  const [layerFilter, setLayerFilter] = useState<string>("all");
 
   useEffect(() => {
     fetch(`${API_BASE}/api/scans`)
@@ -135,12 +136,17 @@ export default function Home() {
     );
   };
 
-  const activeScreenshotKey = `${viewportTab}_${showAnnotated ? "annotated" : "raw"}`;
+  const activeScreenshotKey =
+    viewportTab === "flow"
+      ? "layer2_flow"
+      : `${viewportTab}_${showAnnotated ? "annotated" : "raw"}`;
   const activeScreenshot = job?.screenshots?.[activeScreenshotKey];
 
-  const filteredIssues = (job?.issues || []).filter((issue) =>
-    severityFilter === "all" ? true : issue.severity === severityFilter
-  );
+  const filteredIssues = (job?.issues || []).filter((issue) => {
+    const sevOk = severityFilter === "all" ? true : issue.severity === severityFilter;
+    const layerOk = layerFilter === "all" ? true : String(issue.layer) === layerFilter;
+    return sevOk && layerOk;
+  });
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -205,8 +211,8 @@ export default function Home() {
             </span>
             {[
               { id: 1, label: "Layer 1: UI & Accessibility", ready: true },
-              { id: 2, label: "Layer 2: Interactive Flows (Day 2)", ready: false },
-              { id: 3, label: "Layer 3: API & Security (Day 2)", ready: false },
+              { id: 2, label: "Layer 2: Interactive Flows", ready: true },
+              { id: 3, label: "Layer 3: API & Security (Next)", ready: false },
             ].map((item) => (
               <button
                 key={item.id}
@@ -320,6 +326,18 @@ export default function Home() {
                     >
                       <Smartphone className="h-3.5 w-3.5" /> Mobile
                     </button>
+                    {job?.screenshots?.layer2_flow && (
+                      <button
+                        onClick={() => setViewportTab("flow")}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                          viewportTab === "flow"
+                            ? "bg-indigo-600 text-white"
+                            : "bg-zinc-800 text-zinc-300"
+                        }`}
+                      >
+                        <Activity className="h-3.5 w-3.5" /> Flow
+                      </button>
+                    )}
                   </div>
                   <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
                     <input
@@ -353,17 +371,29 @@ export default function Home() {
                   <h2 className="text-base font-semibold text-white">
                     Detected Issues ({filteredIssues.length})
                   </h2>
-                  <select
-                    value={severityFilter}
-                    onChange={(e) => setSeverityFilter(e.target.value)}
-                    className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-200"
-                  >
-                    <option value="all">All Severities</option>
-                    <option value="critical">Critical</option>
-                    <option value="high">High</option>
-                    <option value="medium">Medium</option>
-                    <option value="low">Low</option>
-                  </select>
+                  <div className="flex gap-2">
+                    <select
+                      value={layerFilter}
+                      onChange={(e) => setLayerFilter(e.target.value)}
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-200"
+                    >
+                      <option value="all">All Layers</option>
+                      <option value="1">Layer 1 (UI)</option>
+                      <option value="2">Layer 2 (Flows)</option>
+                      <option value="3">Layer 3 (API)</option>
+                    </select>
+                    <select
+                      value={severityFilter}
+                      onChange={(e) => setSeverityFilter(e.target.value)}
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-200"
+                    >
+                      <option value="all">All Severities</option>
+                      <option value="critical">Critical</option>
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="max-h-[540px] space-y-3 overflow-y-auto pr-1">
@@ -385,6 +415,9 @@ export default function Home() {
                               }`}
                             >
                               {issue.severity}
+                            </span>
+                            <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300">
+                              L{issue.layer}
                             </span>
                             <span className="text-xs font-medium text-zinc-400">
                               {issue.category}
