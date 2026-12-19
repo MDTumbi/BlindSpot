@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Clock,
   Cpu,
+  Download,
   Eye,
   FileText,
   Globe,
@@ -533,6 +534,33 @@ export default function Home() {
   const [layerFilter, setLayerFilter] = useState<string>("all");
   const [expandedIssueId, setExpandedIssueId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const downloadPdf = async () => {
+    if (!job || downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/scans/${job.job_id}/report.pdf`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `blindspot-report-${job.job_id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `PDF download failed: ${err.message}`
+          : "PDF download failed"
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const selectJob = useCallback((selected: ScanJob) => {
     setJob(selected);
@@ -822,27 +850,42 @@ export default function Home() {
               <span className="font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
                 01 / SUMMARY
               </span>
-              {(() => {
-                const urgent = job.summary.critical + job.summary.high;
-                return (
-                  <div
-                    className={`inline-flex items-center gap-2 rounded-md border px-3 py-1 font-mono text-[11px] ${
-                      urgent > 0
-                        ? "border-amber-500/30 bg-amber-500/[0.08] text-amber-200"
-                        : "border-[#54e78b]/30 bg-[#54e78b]/[0.08] text-[#54e78b]"
-                    }`}
-                  >
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        urgent > 0 ? "bg-red-400" : "bg-[#54e78b]"
+              <div className="flex flex-wrap items-center gap-2">
+                {(() => {
+                  const urgent = job.summary.critical + job.summary.high;
+                  return (
+                    <div
+                      className={`inline-flex items-center gap-2 rounded-md border px-3 py-1 font-mono text-[11px] ${
+                        urgent > 0
+                          ? "border-amber-500/30 bg-amber-500/[0.08] text-amber-200"
+                          : "border-[#54e78b]/30 bg-[#54e78b]/[0.08] text-[#54e78b]"
                       }`}
-                    />
-                    {urgent > 0
-                      ? `Needs you: ${urgent} critical/high issue${urgent === 1 ? "" : "s"} to review`
-                      : "All clear: 0 critical/high issues"}
-                  </div>
-                );
-              })()}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          urgent > 0 ? "bg-red-400" : "bg-[#54e78b]"
+                        }`}
+                      />
+                      {urgent > 0
+                        ? `Needs you: ${urgent} critical/high issue${urgent === 1 ? "" : "s"} to review`
+                        : "All clear: 0 critical/high issues"}
+                    </div>
+                  );
+                })()}
+                <button
+                  type="button"
+                  onClick={downloadPdf}
+                  disabled={downloadingPdf}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#54e78b]/35 bg-[#54e78b]/10 px-3 py-1 font-mono text-[11px] font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {downloadingPdf ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  {downloadingPdf ? "Generating PDF..." : "Download PDF"}
+                </button>
+              </div>
             </div>
 
             <div className="grid gap-4 lg:grid-cols-12">
@@ -1315,6 +1358,19 @@ export default function Home() {
                     <Cpu className="h-3 w-3" />
                     strands-agents SDK
                   </span>
+                  <button
+                    type="button"
+                    onClick={downloadPdf}
+                    disabled={downloadingPdf}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#54e78b]/35 bg-[#54e78b]/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {downloadingPdf ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Download className="h-3 w-3" />
+                    )}
+                    PDF
+                  </button>
                 </div>
               </div>
             </div>

@@ -7,10 +7,12 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Coroutine
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
 from .agent import generate_ai_report
 from .models import Issue, ScanJob, ScanRequest, ScanSummary
+from .pdf_report import render_pdf_bytes
 from .scanners.layer1_ui import run_layer1_scan
 from .scanners.layer2_flows import run_layer2_scan
 from .scanners.layer3_api import run_layer3_scan
@@ -159,3 +161,24 @@ def get_scan(job_id: str) -> ScanJob:
     if not job:
         raise HTTPException(status_code=404, detail="Scan job not found")
     return job
+
+
+@app.get("/api/scans/{job_id}/report.pdf")
+async def download_scan_pdf(job_id: str) -> Response:
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Scan job not found")
+    if job.status != "completed":
+        raise HTTPException(
+            status_code=400, detail="PDF report is only available for completed scans"
+        )
+    pdf_bytes = await asyncio.to_thread(
+        _run_playwright_coro, render_pdf_bytes, job, SCREENSHOTS_DIR
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="blindspot-report-{job_id}.pdf"'
+        },
+    )
