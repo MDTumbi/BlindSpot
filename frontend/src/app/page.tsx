@@ -325,12 +325,12 @@ function ReportMarkdown({ content }: { content: string }) {
         }
         if (line.startsWith("> ")) {
           return (
-            <blockquote
+            <p
               key={idx}
-              className="mt-3 rounded-xl border border-cyan-500/25 bg-cyan-500/[0.06] px-4 py-3 text-xs leading-relaxed text-zinc-300"
+              className="mt-3 border-t border-white/[0.07] pt-3 font-mono text-[11px] leading-relaxed text-zinc-500"
             >
               {renderInlineMarkdown(line.slice(2))}
-            </blockquote>
+            </p>
           );
         }
         if (line.startsWith("- ") || line.startsWith("* ")) {
@@ -361,6 +361,34 @@ function ReportMarkdown({ content }: { content: string }) {
       })}
     </div>
   );
+}
+
+function formatRelativeTime(iso: string): string {
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return `${Math.floor(diffHr / 24)}d ago`;
+}
+
+function formatEndpointDisplay(
+  rawUrl: string,
+  baseUrl: string
+): { short: string; isFirstParty: boolean } {
+  try {
+    const parsed = new URL(rawUrl);
+    const base = new URL(baseUrl);
+    return {
+      short: `${parsed.origin}${parsed.pathname}`,
+      isFirstParty: parsed.origin === base.origin,
+    };
+  } catch {
+    return { short: rawUrl, isFirstParty: false };
+  }
 }
 
 function RecentScansDrawer({
@@ -432,7 +460,9 @@ function RecentScansDrawer({
           ) : (
             scans.map((item) => {
               const isSelected = item.job_id === activeJobId;
+              const isFailed = item.status === "failed";
               const palette = getScorePalette(item.summary.score);
+              const relTime = formatRelativeTime(item.created_at);
               return (
                 <button
                   key={item.job_id}
@@ -441,22 +471,22 @@ function RecentScansDrawer({
                     onSelect(item);
                     onClose();
                   }}
-                  className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition ${
+                  className={`flex w-full items-center justify-between gap-3 rounded-lg border p-3.5 text-left transition ${
                     isSelected
                       ? "border-[#54e78b]/50 bg-[#54e78b]/10"
-                      : "border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.06]"
+                      : "border-white/10 bg-[#08090d] hover:border-white/25 hover:bg-white/[0.04]"
                   }`}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-mono text-xs font-medium text-white">
+                    <div className="truncate font-mono text-xs font-medium text-white" title={item.url}>
                       {item.url}
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
                       <span
-                        className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${
+                        className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] uppercase ${
                           item.status === "completed"
                             ? "border-[#54e78b]/30 bg-[#54e78b]/10 text-[#54e78b]"
-                            : item.status === "failed"
+                            : isFailed
                             ? "border-red-500/30 bg-red-500/10 text-red-300"
                             : "border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
                         }`}
@@ -464,12 +494,21 @@ function RecentScansDrawer({
                         {item.status}
                       </span>
                       <span>{item.summary.total_issues} issues</span>
+                      {relTime && (
+                        <span className="font-mono text-[10px] text-zinc-500">
+                          {relTime}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#09090b] font-display text-base font-bold ${palette.text}`}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border bg-[#0c0e13] font-display text-sm font-bold ${
+                      isFailed
+                        ? "border-red-500/25 font-mono text-xs text-red-400/90"
+                        : `border-white/10 text-base ${palette.text}`
+                    }`}
                   >
-                    {item.summary.score}
+                    {isFailed ? "ERR" : item.summary.score}
                   </div>
                 </button>
               );
@@ -497,7 +536,9 @@ export default function Home() {
 
   const selectJob = useCallback((selected: ScanJob) => {
     setJob(selected);
+    setUrl(selected.url);
     setViewportTab("desktop");
+    setShowAnnotated(true);
     setExpandedIssueId(selected.issues[0]?.id ?? null);
   }, []);
 
@@ -606,20 +647,27 @@ export default function Home() {
           </a>
 
           <nav className="hidden items-center gap-1 md:flex" aria-label="Primary sections">
-            {[
-              { href: "#audit", label: "Audit" },
-              { href: "#evidence", label: "Evidence" },
-              { href: "#issues", label: "Issues" },
-              { href: "#report", label: "Report" },
-            ].map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
-              >
-                {link.label}
-              </a>
-            ))}
+            <a
+              href="#audit"
+              className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
+            >
+              Audit
+            </a>
+            {job &&
+              [
+                { href: "#evidence", label: "Evidence" },
+                { href: "#issues", label: "Issues" },
+                { href: "#endpoints", label: "Endpoints" },
+                { href: "#report", label: "Report" },
+              ].map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
+                >
+                  {link.label}
+                </a>
+              ))}
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -648,14 +696,14 @@ export default function Home() {
       <main className="relative z-10 mx-auto max-w-7xl px-4 pb-24 pt-8 sm:px-6 md:pb-14 lg:px-8">
         {/* Hero & URL Audit Bar */}
         <section id="audit" className="mb-8">
-          <div className="mb-6 max-w-3xl">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#54e78b]/25 bg-[#54e78b]/10 px-3 py-1 font-mono text-[11px] font-medium text-[#54e78b]">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Winter Hacks · WeMakeDevs × AWS Builder Center
+          <div className="mb-6 max-w-4xl">
+            <div className="mb-3 inline-flex max-w-full items-center gap-2 whitespace-nowrap rounded-full border border-[#54e78b]/25 bg-[#54e78b]/10 px-2.5 py-1 font-mono text-[10px] font-medium text-[#54e78b] sm:px-3 sm:text-[11px]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Winter Hacks · WeMakeDevs × AWS</span>
             </div>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
+            <h1 className="font-display text-[1.75rem] font-bold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-[2.75rem]">
               Audit every layer from a{" "}
-              <span className="bg-gradient-to-r from-[#54e78b] to-cyan-300 bg-clip-text text-transparent">
+              <span className="whitespace-nowrap bg-gradient-to-r from-[#54e78b] to-cyan-300 bg-clip-text text-transparent">
                 single URL.
               </span>
             </h1>
@@ -896,11 +944,11 @@ export default function Home() {
 
         {/* Evidence Screenshot Viewer & Issues Split */}
         {job && job.status === "completed" && (
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid items-start gap-6 lg:grid-cols-12">
             {/* Evidence Screenshot Viewer */}
             <section
               id="evidence"
-              className="glass-card animate-fade-up rounded-lg p-4 sm:p-5 lg:col-span-6"
+              className="glass-card animate-fade-up rounded-lg p-4 sm:p-5 lg:sticky lg:top-24 lg:col-span-6"
             >
               <div className="mb-3 font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
                 02 / EVIDENCE
@@ -984,13 +1032,26 @@ export default function Home() {
                 </div>
 
                 {activeScreenshot ? (
-                  <div className="flex items-center justify-center bg-[#060608] p-2">
-                    <img
-                      src={`${API_BASE}${activeScreenshot}`}
-                      alt={`${viewportTab} ${showAnnotated ? "annotated" : "raw"} screenshot`}
-                      className="max-h-[520px] w-auto rounded-lg object-contain"
-                    />
-                  </div>
+                  viewportTab === "mobile" ? (
+                    <div className="flex items-center justify-center bg-[#060608] px-4 py-5">
+                      <div className="mx-auto w-full max-w-[260px] rounded-[1.5rem] border border-white/15 bg-[#0c0e13] p-2 shadow-lg">
+                        <div className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/15" />
+                        <img
+                          src={`${API_BASE}${activeScreenshot}`}
+                          alt={`${viewportTab} ${showAnnotated ? "annotated" : "raw"} screenshot`}
+                          className="mx-auto max-h-[460px] w-full rounded-[1rem] object-contain"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center bg-[#060608] p-2">
+                      <img
+                        src={`${API_BASE}${activeScreenshot}`}
+                        alt={`${viewportTab} ${showAnnotated ? "annotated" : "raw"} screenshot`}
+                        className="max-h-[520px] w-auto rounded-lg object-contain"
+                      />
+                    </div>
+                  )
                 ) : (
                   <div className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-zinc-500">
                     <ImageIcon className="h-6 w-6 opacity-50" />
@@ -1133,11 +1194,111 @@ export default function Home() {
           </div>
         )}
 
-        {/* AWS Strands Agents Executive Report */}
+        {/* Discovered API Endpoints (04 / ENDPOINTS) */}
+        {job && job.status === "completed" && (
+          <section
+            id="endpoints"
+            className="glass-card animate-fade-up mt-8 rounded-lg p-4 sm:p-5"
+          >
+            <div className="mb-2 font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
+              04 / ENDPOINTS
+            </div>
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Server className="h-4 w-4 text-cyan-400" />
+                <h2 className="font-display text-base font-semibold text-white">
+                  Discovered API Endpoints
+                </h2>
+                <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                  {job.discovered_endpoints?.length ?? 0}
+                </span>
+              </div>
+            </div>
+
+            {job.discovered_endpoints && job.discovered_endpoints.length > 0 ? (
+              <table className="w-full table-fixed text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 font-mono text-[10px] uppercase tracking-wider text-zinc-400 sm:text-[11px]">
+                    <th className="w-[64px] py-2 pr-2 font-medium sm:w-[82px]">
+                      Method
+                    </th>
+                    <th className="py-2 pr-2 font-medium">Endpoint URL</th>
+                    <th className="w-[66px] py-2 text-right font-medium sm:w-[90px]">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {job.discovered_endpoints.map((ep, idx) => {
+                    const methodStyle =
+                      METHOD_STYLES[ep.method.toUpperCase()] ||
+                      "bg-white/10 text-zinc-200 border-white/15";
+                    const statusStyle =
+                      ep.status >= 500
+                        ? "border-red-500/35 bg-red-500/15 text-red-300"
+                        : ep.status >= 400
+                        ? "border-orange-500/35 bg-orange-500/15 text-orange-300"
+                        : "border-[#54e78b]/35 bg-[#54e78b]/15 text-[#54e78b]";
+                    const { short, isFirstParty } = formatEndpointDisplay(
+                      ep.url,
+                      job.url
+                    );
+                    return (
+                      <tr
+                        key={`${ep.method}-${ep.url}-${idx}`}
+                        className="transition hover:bg-white/[0.03]"
+                      >
+                        <td className="py-2.5 pr-2 align-middle">
+                          <span
+                            className={`inline-block rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:px-2 sm:text-[11px] ${methodStyle}`}
+                          >
+                            {ep.method}
+                          </span>
+                        </td>
+                        <td className="min-w-0 py-2.5 pr-2 align-middle">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className="min-w-0 flex-1 truncate font-mono text-[11px] text-zinc-200 sm:text-xs"
+                              title={ep.url}
+                            >
+                              {short}
+                            </span>
+                            <span
+                              className={`hidden shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider sm:inline-block ${
+                                isFirstParty
+                                  ? "border-[#54e78b]/30 bg-[#54e78b]/10 text-[#54e78b]"
+                                  : "border-white/10 bg-white/[0.04] text-zinc-400"
+                              }`}
+                            >
+                              {isFirstParty ? "1st-party" : "3rd-party"}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 text-right align-middle">
+                          <span
+                            className={`inline-block rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold sm:px-2.5 sm:text-[11px] ${statusStyle}`}
+                          >
+                            {ep.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <div className="rounded-md border border-dashed border-white/10 bg-[#08090d] px-4 py-5 text-center font-mono text-xs text-zinc-500">
+                No XHR / fetch API endpoints were triggered during this scan.
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* AWS Strands Agents Executive Report (05 / AI REPORT) */}
         {job && job.status === "completed" && job.ai_report && (
           <section
             id="report"
-            className="animate-fade-up mt-8 overflow-hidden rounded-lg border border-white/10 bg-[#0c0e13]"
+            className="animate-fade-up mt-6 overflow-hidden rounded-lg border border-white/10 bg-[#0c0e13]"
           >
             <div className="border-b border-white/10 bg-[#08090d] px-4 py-2.5 sm:px-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1177,78 +1338,6 @@ export default function Home() {
             </div>
           </section>
         )}
-
-        {/* Discovered API Endpoints */}
-        {job &&
-          job.status === "completed" &&
-          job.discovered_endpoints &&
-          job.discovered_endpoints.length > 0 && (
-            <section className="glass-card animate-fade-up mt-6 rounded-lg p-5">
-              <div className="mb-2 font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
-                04 / ENDPOINTS
-              </div>
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Server className="h-4 w-4 text-cyan-400" />
-                  <h2 className="font-display text-base font-semibold text-white">
-                    Discovered API Endpoints
-                  </h2>
-                  <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                    {job.discovered_endpoints.length}
-                  </span>
-                </div>
-              </div>
-
-              <div className="hud-scroll overflow-x-auto">
-                <table className="w-full min-w-[520px] text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-white/10 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                      <th className="py-2.5 pr-4 font-medium">Method</th>
-                      <th className="py-2.5 pr-4 font-medium">Endpoint URL</th>
-                      <th className="py-2.5 font-medium">HTTP Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.06]">
-                    {job.discovered_endpoints.map((ep, idx) => {
-                      const methodStyle =
-                        METHOD_STYLES[ep.method.toUpperCase()] ||
-                        "bg-white/10 text-zinc-200 border-white/15";
-                      const statusStyle =
-                        ep.status >= 500
-                          ? "border-red-500/35 bg-red-500/15 text-red-300"
-                          : ep.status >= 400
-                          ? "border-orange-500/35 bg-orange-500/15 text-orange-300"
-                          : "border-[#54e78b]/35 bg-[#54e78b]/15 text-[#54e78b]";
-                      return (
-                        <tr
-                          key={`${ep.method}-${ep.url}-${idx}`}
-                          className="transition hover:bg-white/[0.03]"
-                        >
-                          <td className="py-3 pr-4">
-                            <span
-                              className={`inline-block rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${methodStyle}`}
-                            >
-                              {ep.method}
-                            </span>
-                          </td>
-                          <td className="py-3 pr-4 font-mono text-zinc-200">
-                            {ep.url}
-                          </td>
-                          <td className="py-3">
-                            <span
-                              className={`inline-block rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${statusStyle}`}
-                            >
-                              {ep.status}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
 
         {/* Empty State */}
         {!job && (
@@ -1298,27 +1387,29 @@ export default function Home() {
         </footer>
       </main>
 
-      {/* Mobile Floating Bottom Pill Nav (< md) */}
-      <nav
-        aria-label="Mobile quick navigation"
-        className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#0e0e11]/85 p-1.5 shadow-2xl backdrop-blur-xl md:hidden"
-      >
-        {[
-          { href: "#audit", label: "Audit", icon: Activity },
-          { href: "#evidence", label: "Shots", icon: ImageIcon },
-          { href: "#issues", label: "Issues", icon: ShieldAlert },
-          { href: "#report", label: "Report", icon: FileText },
-        ].map((item) => (
-          <a
-            key={item.href}
-            href={item.href}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10 active:bg-[#54e78b]/20 active:text-[#54e78b]"
-          >
-            <item.icon className="h-3.5 w-3.5" />
-            {item.label}
-          </a>
-        ))}
-      </nav>
+      {/* Mobile Floating Bottom Pill Nav (< md, only once a scan is loaded) */}
+      {job && (
+        <nav
+          aria-label="Mobile quick navigation"
+          className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#0c0e13]/90 p-1.5 shadow-2xl backdrop-blur-md md:hidden"
+        >
+          {[
+            { href: "#audit", label: "Audit", icon: Activity },
+            { href: "#evidence", label: "Shots", icon: ImageIcon },
+            { href: "#issues", label: "Issues", icon: ShieldAlert },
+            { href: "#report", label: "Report", icon: FileText },
+          ].map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10 active:bg-[#54e78b]/20 active:text-[#54e78b]"
+            >
+              <item.icon className="h-3.5 w-3.5" />
+              {item.label}
+            </a>
+          ))}
+        </nav>
+      )}
 
       {/* Recent Scans Slide-Out Drawer */}
       <RecentScansDrawer
