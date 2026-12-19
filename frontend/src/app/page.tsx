@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, ReactNode } from "react";
 import Link from "next/link";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   Activity,
   AlertTriangle,
@@ -153,13 +154,22 @@ function HealthScoreGauge({ score }: { score: number }) {
   const palette = getScorePalette(clamped);
 
   useEffect(() => {
-    const id = requestAnimationFrame(() => setDisplayScore(clamped));
-    return () => cancelAnimationFrame(id);
+    let frame = 0;
+    const start = performance.now();
+    const duration = 750;
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplayScore(Math.round(clamped * eased));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
   }, [clamped]);
 
   const radius = 50;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (displayScore / 100) * circumference;
+  const targetOffset = circumference - (clamped / 100) * circumference;
 
   return (
     <div className="relative flex h-32 w-32 shrink-0 items-center justify-center">
@@ -172,7 +182,7 @@ function HealthScoreGauge({ score }: { score: number }) {
           stroke="rgba(255,255,255,0.08)"
           strokeWidth="9"
         />
-        <circle
+        <motion.circle
           cx="60"
           cy="60"
           r={radius}
@@ -181,9 +191,10 @@ function HealthScoreGauge({ score }: { score: number }) {
           strokeWidth="9"
           strokeLinecap="round"
           strokeDasharray={circumference}
-          strokeDashoffset={offset}
+          initial={{ strokeDashoffset: circumference }}
+          animate={{ strokeDashoffset: targetOffset }}
+          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
           style={{
-            transition: "stroke-dashoffset 850ms cubic-bezier(0.22, 1, 0.36, 1), stroke 400ms ease",
             filter: `drop-shadow(0 0 8px ${palette.glow})`,
           }}
         />
@@ -194,7 +205,7 @@ function HealthScoreGauge({ score }: { score: number }) {
             clamped >= 80 ? "bs-glow" : ""
           }`}
         >
-          {clamped}
+          {displayScore}
         </span>
         <span className="mt-1 font-mono text-[10px] uppercase tracking-widest text-zinc-400">
           / 100
@@ -208,7 +219,11 @@ function ScanPipelineTerminal({ job }: { job: ScanJob }) {
   const activeIdx = getActiveStageIndex(job);
 
   return (
-    <div className="glass-card animate-fade-up overflow-hidden rounded-lg border-white/10">
+    <div className="glass-card relative overflow-hidden rounded-lg border-white/10">
+      {/* Subtle scanning beam */}
+      <div className="relative h-0.5 w-full overflow-hidden bg-white/5">
+        <div className="terminal-scan-beam h-full w-1/3" />
+      </div>
       {/* Terminal Chrome */}
       <div className="flex items-center justify-between border-b border-white/10 bg-[#0b0d10]/90 px-4 py-2.5">
         <div className="flex items-center gap-2">
@@ -457,20 +472,35 @@ function RecentScansDrawer({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Recent Scans">
-      {/* Backdrop */}
-      <button
-        type="button"
-        aria-label="Close recent scans drawer"
-        onClick={onClose}
-        className="fixed inset-0 bg-black/65 backdrop-blur-sm transition-opacity"
-      />
+    <AnimatePresence>
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Recent Scans"
+        >
+          {/* Backdrop */}
+          <motion.button
+            type="button"
+            aria-label="Close recent scans drawer"
+            onClick={onClose}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 bg-black/65 backdrop-blur-sm"
+          />
 
-      {/* Drawer Panel */}
-      <aside className="animate-slide-in-right relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#0e0e11]/95 shadow-2xl backdrop-blur-xl">
+          {/* Drawer Panel */}
+          <motion.aside
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "100%" }}
+            transition={{ type: "spring", stiffness: 360, damping: 36 }}
+            className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#0e0e11]/95 shadow-2xl backdrop-blur-xl"
+          >
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-2.5">
             <History className="h-4 w-4 text-cyan-400" />
@@ -580,8 +610,10 @@ function RecentScansDrawer({
             })
           )}
         </div>
-      </aside>
-    </div>
+          </motion.aside>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -824,6 +856,7 @@ export default function Home() {
   const scorePalette = job ? getScorePalette(job.summary.score) : getScorePalette(100);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="mesh-bg relative min-h-screen overflow-x-hidden">
       <div className="scanline-overlay" aria-hidden="true" />
 
@@ -944,22 +977,41 @@ export default function Home() {
       {/* Main Content */}
       <main className="relative z-10 mx-auto max-w-7xl px-4 pb-24 pt-24 sm:px-6 md:pb-14 lg:px-8">
         {/* Hero & URL Audit Bar */}
-        <section id="audit" className="mb-8">
+        <section id="audit" className="relative mb-8">
+          <div
+            className="hero-ambient-glow absolute -inset-x-8 -top-10 -bottom-6 -z-10"
+            aria-hidden="true"
+          />
           <div className="mb-6 max-w-4xl">
-            <h1 className="font-display text-[1.75rem] font-bold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-[2.75rem]">
+            <motion.h1
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: "easeOut" }}
+              className="font-display text-[1.75rem] font-bold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-[2.75rem]"
+            >
               Audit every layer from a{" "}
               <span className="whitespace-nowrap bg-gradient-to-r from-[#54e78b] to-cyan-300 bg-clip-text text-transparent">
                 single URL.
               </span>
-            </h1>
-            <p className="mt-3 text-sm leading-relaxed text-zinc-400 sm:text-base">
+            </motion.h1>
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.08, ease: "easeOut" }}
+              className="mt-3 text-sm leading-relaxed text-zinc-400 sm:text-base"
+            >
               Automated UI &amp; accessibility checks, interactive flow crash detection,
               safe API security probing, and prioritized fix plans synthesized by{" "}
               <span className="font-medium text-zinc-200">AWS Strands Agents</span>.
-            </p>
+            </motion.p>
           </div>
 
-          <div className="glass-card rounded-lg p-4 sm:p-5">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.14, ease: "easeOut" }}
+            className="glass-card rounded-lg p-4 sm:p-5"
+          >
             <form onSubmit={startScan} className="space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row">
                 <div className="relative flex-1">
@@ -1035,15 +1087,24 @@ export default function Home() {
                 <span className="break-words">{error}</span>
               </div>
             )}
-          </div>
+          </motion.div>
         </section>
 
         {/* Live Scan Pipeline Terminal */}
-        {job && isRunning && (
-          <section className="mb-8">
-            <ScanPipelineTerminal job={job} />
-          </section>
-        )}
+        <AnimatePresence mode="wait">
+          {job && isRunning && (
+            <motion.section
+              key="pipeline-terminal"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.3, ease: "easeOut" }}
+              className="mb-8"
+            >
+              <ScanPipelineTerminal job={job} />
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         {/* Active Job Failure Banner */}
         {job && job.status === "failed" && (
@@ -1738,5 +1799,6 @@ export default function Home() {
         user={user}
       />
     </div>
+    </MotionConfig>
   );
 }
