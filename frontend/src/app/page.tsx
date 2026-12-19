@@ -1299,7 +1299,16 @@ export default function Home() {
                           </span>
                         </td>
                         <td className="min-w-0 py-2.5 pr-2 align-middle">
-                          <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                            <span
+                              className={`inline-block shrink-0 rounded border px-1 py-0.5 font-mono text-[9px] font-semibold uppercase sm:hidden ${
+                                isFirstParty
+                                  ? "border-[#54e78b]/30 bg-[#54e78b]/10 text-[#54e78b]"
+                                  : "border-white/10 bg-white/[0.04] text-zinc-400"
+                              }`}
+                            >
+                              {isFirstParty ? "1P" : "3P"}
+                            </span>
                             <span
                               className="min-w-0 flex-1 truncate font-mono text-[11px] text-zinc-200 sm:text-xs"
                               title={ep.url}
@@ -1348,26 +1357,26 @@ export default function Home() {
                 <span className="font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-300">
                   05 / AI REPORT · AWS STRANDS AGENTS // EXECUTIVE REPORT
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`rounded-md border border-white/10 bg-[#0c0e13] px-2 py-0.5 font-mono text-[11px] font-semibold ${scorePalette.text}`}
+                    className={`whitespace-nowrap rounded-md border border-white/10 bg-[#0c0e13] px-2 py-0.5 font-mono text-[11px] font-semibold ${scorePalette.text}`}
                   >
                     Score {job.summary.score}/100
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-cyan-200">
-                    <Cpu className="h-3 w-3" />
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-cyan-200">
+                    <Cpu className="h-3 w-3 shrink-0" />
                     strands-agents SDK
                   </span>
                   <button
                     type="button"
                     onClick={downloadPdf}
                     disabled={downloadingPdf}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#54e78b]/35 bg-[#54e78b]/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#54e78b]/35 bg-[#54e78b]/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/20 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {downloadingPdf ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
+                      <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
                     ) : (
-                      <Download className="h-3 w-3" />
+                      <Download className="h-3 w-3 shrink-0" />
                     )}
                     PDF
                   </button>
