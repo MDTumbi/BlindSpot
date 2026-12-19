@@ -30,7 +30,7 @@ from .auth import (
 )
 from .models import Issue, ScanJob, ScanRequest, ScanSummary
 from .pdf_report import render_pdf_bytes
-from .scanners.layer1_ui import run_layer1_scan
+from .scanners.layer1_ui import run_layer1_scan, stamp_annotation_summary
 from .scanners.layer2_flows import run_layer2_scan
 from .scanners.layer3_api import run_layer3_scan
 from .storage import SCREENSHOTS_DIR, get_job, get_job_owner, init_db, list_jobs, save_job
@@ -129,6 +129,11 @@ async def _execute_scan(job_id: str) -> None:
         job.discovered_endpoints = discovered_endpoints
         job.screenshots = screenshots
         job.summary = _compute_summary(all_issues)
+
+        if all_issues:
+            await asyncio.to_thread(
+                stamp_annotation_summary, SCREENSHOTS_DIR, job.job_id, all_issues
+            )
 
         job.progress_message = "Generating AWS Strands Agents executive report..."
         save_job(job)

@@ -305,6 +305,34 @@ def _annotate_screenshot(
     img.save(annotated_path, format="PNG")
 
 
+def stamp_annotation_summary(
+    screenshots_dir: Path, job_id: str, issues: list[Issue]
+) -> None:
+    """Draw a compact L1/L2/L3 summary banner onto annotated screenshots when any layer has issues."""
+    if not issues:
+        return
+    job_dir = screenshots_dir / job_id
+    l1 = sum(1 for i in issues if i.layer == 1)
+    l2 = sum(1 for i in issues if i.layer == 2)
+    l3 = sum(1 for i in issues if i.layer == 3)
+    banner_text = f"BlindSpot Findings  |  L1 UI: {l1}   L2 Flows: {l2}   L3 API/Sec: {l3}"
+    font = ImageFont.load_default()
+
+    for vp_name in ("desktop", "mobile"):
+        annotated_path = job_dir / f"{vp_name}_annotated.png"
+        if not annotated_path.exists():
+            continue
+        img = Image.open(annotated_path).convert("RGBA")
+        overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+        bar_h = 28
+        draw.rectangle([0, img.height - bar_h, img.width, img.height], fill=(8, 9, 13, 215))
+        draw.line([(0, img.height - bar_h), (img.width, img.height - bar_h)], fill=(84, 231, 139, 180), width=2)
+        draw.text((12, img.height - bar_h + 8), banner_text, fill=(84, 231, 139, 255), font=font)
+        combined = Image.alpha_composite(img, overlay).convert("RGB")
+        combined.save(annotated_path, format="PNG")
+
+
 async def run_layer1_scan(
     url: str, job_id: str, screenshots_dir: Path
 ) -> tuple[list[Issue], dict[str, str]]:
