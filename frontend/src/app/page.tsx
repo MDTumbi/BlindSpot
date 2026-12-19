@@ -316,12 +316,24 @@ function ReportMarkdown({ content }: { content: string }) {
         }
 
         if (line.startsWith("## ")) {
+          const heading = line.slice(3);
+          const dashIdx = heading.indexOf(" — ");
           return (
             <h3
               key={idx}
               className="pt-1 font-display text-lg font-bold tracking-tight text-white"
             >
-              {renderInlineMarkdown(line.slice(3))}
+              {dashIdx !== -1 ? (
+                <>
+                  <span>{renderInlineMarkdown(heading.slice(0, dashIdx))}</span>
+                  <span className="hidden sm:inline">{" — "}</span>
+                  <span className="mt-0.5 block break-all text-sm font-medium text-cyan-300 sm:mt-0 sm:inline sm:break-normal sm:text-lg sm:font-bold sm:text-white">
+                    {renderInlineMarkdown(heading.slice(dashIdx + 3))}
+                  </span>
+                </>
+              ) : (
+                renderInlineMarkdown(heading)
+              )}
             </h3>
           );
         }
@@ -712,7 +724,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-white transition hover:border-[#54e78b]/40 hover:bg-white/[0.09]"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/[0.05] px-3.5 text-xs font-medium text-white transition hover:border-[#54e78b]/40 hover:bg-white/[0.09]"
             >
               <History className="h-3.5 w-3.5 text-[#54e78b]" />
               <span>Recent Scans</span>
@@ -748,21 +760,21 @@ export default function Home() {
             <form onSubmit={startScan} className="space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row">
                 <div className="relative flex-1">
-                  <Globe className="pointer-events-none absolute left-4 top-3.5 h-5 w-5 text-zinc-400" />
+                  <Globe className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-400" />
                   <input
                     type="text"
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                     placeholder="https://your-site.com"
                     aria-label="Target website URL"
-                    className="w-full rounded-lg border border-white/10 bg-[#08090d] py-3 pl-12 pr-4 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
+                    className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] pl-12 pr-4 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
                     required
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#54e78b] px-6 py-3 font-display text-sm font-bold text-[#05120a] transition hover:bg-[#6ef09f] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-[46px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#54e78b] px-6 font-display text-sm font-bold text-[#05120a] transition hover:bg-[#6ef09f] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {loading ? (
                     <>
@@ -778,37 +790,39 @@ export default function Home() {
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="mr-1 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+              <div className="flex flex-col items-start gap-2 text-xs sm:flex-row sm:items-center">
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                   <Layers className="h-3.5 w-3.5 text-cyan-400" /> Layers
                 </span>
-                {[
-                  { id: 1, label: "L1 · UI & Accessibility" },
-                  { id: 2, label: "L2 · Interactive Flows" },
-                  { id: 3, label: "L3 · API & Security" },
-                ].map((item) => {
-                  const active = layers.includes(item.id);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => toggleLayer(item.id)}
-                      aria-pressed={active}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition ${
-                        active
-                          ? "border-cyan-400/50 bg-cyan-500/15 text-cyan-200"
-                          : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
-                      }`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          active ? "bg-[#54e78b]" : "bg-zinc-600"
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { id: 1, label: "L1 · UI & Accessibility" },
+                    { id: 2, label: "L2 · Interactive Flows" },
+                    { id: 3, label: "L3 · API & Security" },
+                  ].map((item) => {
+                    const active = layers.includes(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => toggleLayer(item.id)}
+                        aria-pressed={active}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition ${
+                          active
+                            ? "border-cyan-400/50 bg-cyan-500/15 text-cyan-200"
+                            : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
                         }`}
-                      />
-                      {item.label}
-                    </button>
-                  );
-                })}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            active ? "bg-[#54e78b]" : "bg-zinc-600"
+                          }`}
+                        />
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </form>
 
@@ -883,7 +897,7 @@ export default function Home() {
                   type="button"
                   onClick={downloadPdf}
                   disabled={downloadingPdf}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#54e78b]/35 bg-[#54e78b]/10 px-3 py-1 font-mono text-[11px] font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#54e78b]/35 bg-[#54e78b]/10 px-3.5 font-mono text-xs font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/20 disabled:cursor-not-allowed disabled:opacity-60 sm:h-9 sm:text-sm"
                 >
                   {downloadingPdf ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -998,7 +1012,7 @@ export default function Home() {
             {/* Evidence Screenshot Viewer */}
             <section
               id="evidence"
-              className="glass-card animate-fade-up rounded-lg p-4 sm:p-5 lg:sticky lg:top-24 lg:col-span-6"
+              className="glass-card animate-fade-up min-w-0 rounded-lg p-4 sm:p-5 lg:sticky lg:top-24 lg:col-span-6"
             >
               <div className="mb-4">
                 <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
@@ -1008,12 +1022,12 @@ export default function Home() {
                   Visual Evidence
                 </h2>
               </div>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#09090b]/80 p-1">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090d] p-1">
                   <button
                     type="button"
                     onClick={() => setViewportTab("desktop")}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 py-0 text-xs font-medium transition ${
                       viewportTab === "desktop"
                         ? "bg-white/10 text-white shadow-sm"
                         : "text-zinc-400 hover:text-zinc-200"
@@ -1024,7 +1038,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => setViewportTab("mobile")}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 py-0 text-xs font-medium transition ${
                       viewportTab === "mobile"
                         ? "bg-white/10 text-white shadow-sm"
                         : "text-zinc-400 hover:text-zinc-200"
@@ -1036,7 +1050,7 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setViewportTab("flow")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 py-0 text-xs font-medium transition ${
                         viewportTab === "flow"
                           ? "bg-white/10 text-white shadow-sm"
                           : "text-zinc-400 hover:text-zinc-200"
@@ -1048,11 +1062,11 @@ export default function Home() {
                 </div>
 
                 {viewportTab !== "flow" && (
-                  <div className="inline-flex rounded-xl border border-white/10 bg-[#09090b]/80 p-1 text-xs">
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090d] p-1 text-xs">
                     <button
                       type="button"
                       onClick={() => setShowAnnotated(true)}
-                      className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                      className={`inline-flex h-7 items-center rounded-md px-2.5 py-0 font-medium transition ${
                         showAnnotated
                           ? "bg-[#54e78b]/20 text-[#54e78b]"
                           : "text-zinc-400 hover:text-zinc-200"
@@ -1063,7 +1077,7 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setShowAnnotated(false)}
-                      className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                      className={`inline-flex h-7 items-center rounded-md px-2.5 py-0 font-medium transition ${
                         !showAnnotated
                           ? "bg-white/10 text-white"
                           : "text-zinc-400 hover:text-zinc-200"
@@ -1119,19 +1133,19 @@ export default function Home() {
             {/* Interactive Issue Cards */}
             <section
               id="issues"
-              className="glass-card animate-fade-up rounded-lg p-4 sm:p-5 lg:col-span-6"
+              className="glass-card animate-fade-up min-w-0 rounded-lg p-4 sm:p-5 lg:col-span-6"
             >
               <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
-                    03 / FINDINGS
+                  <div className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest text-emerald-400/80">
+                    <span>03 / FINDINGS</span>
                   </div>
                   <div className="mt-1 flex items-center gap-2.5">
-                    <ShieldAlert className="h-5 w-5 text-orange-400" />
                     <h2 className="font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
                       Findings
                     </h2>
-                    <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-xs text-zinc-300">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-xs text-zinc-300">
+                      <ShieldAlert className="h-3 w-3 text-orange-400" />
                       {filteredIssues.length}
                     </span>
                   </div>
@@ -1164,7 +1178,7 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="hud-scroll max-h-[540px] space-y-2.5 overflow-y-auto pr-1">
+              <div className="hud-scroll max-h-[420px] space-y-2.5 overflow-y-auto pr-1 lg:max-h-[445px]">
                 {filteredIssues.length === 0 ? (
                   <div className="rounded-xl border border-[#54e78b]/25 bg-[#54e78b]/10 p-8 text-center text-sm text-[#54e78b]">
                     No issues match the selected filters.
@@ -1262,11 +1276,11 @@ export default function Home() {
                 04 / ENDPOINTS
               </div>
               <div className="mt-1 flex items-center gap-2.5">
-                <Server className="h-5 w-5 text-cyan-400" />
                 <h2 className="font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
                   API Endpoints
                 </h2>
-                <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-xs text-zinc-300">
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-xs text-zinc-300">
+                  <Server className="h-3 w-3 text-cyan-400" />
                   {job.discovered_endpoints?.length ?? 0}
                 </span>
               </div>
@@ -1330,7 +1344,7 @@ export default function Home() {
                               {short}
                             </span>
                             <span
-                              className={`hidden shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider sm:inline-block ${
+                              className={`hidden shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider sm:inline-block ${
                                 isFirstParty
                                   ? "border-[#54e78b]/30 bg-[#54e78b]/10 text-[#54e78b]"
                                   : "border-white/10 bg-white/[0.04] text-zinc-400"
@@ -1378,11 +1392,11 @@ export default function Home() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span
-                    className={`whitespace-nowrap rounded-lg border border-white/10 bg-[#0c0e13] px-3 py-1.5 font-mono text-xs font-semibold sm:text-sm ${scorePalette.text}`}
+                    className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border border-white/10 bg-[#0c0e13] px-3.5 font-mono text-xs font-semibold sm:h-9 sm:text-sm ${scorePalette.text}`}
                   >
                     Score {job.summary.score}/100
                   </span>
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 font-mono text-xs font-medium text-cyan-200 sm:text-sm">
+                  <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3.5 font-mono text-xs font-medium text-cyan-200 sm:h-9 sm:text-sm">
                     <Cpu className="h-3.5 w-3.5 shrink-0" />
                     strands-agents SDK
                   </span>
@@ -1390,7 +1404,7 @@ export default function Home() {
                     type="button"
                     onClick={downloadPdf}
                     disabled={downloadingPdf}
-                    className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[#54e78b]/40 bg-[#54e78b]/15 px-3.5 py-2 font-mono text-xs font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/25 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+                    className="inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-lg border border-[#54e78b]/40 bg-[#54e78b]/15 px-3.5 font-mono text-xs font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/25 disabled:cursor-not-allowed disabled:opacity-60 sm:h-9 sm:text-sm"
                   >
                     {downloadingPdf ? (
                       <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
