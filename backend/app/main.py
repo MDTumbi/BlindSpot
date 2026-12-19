@@ -285,6 +285,98 @@ async def google_callback(
     )
 
 
+GITHUB_REDIRECT_URI = "http://localhost:8000/api/auth/github/callback"
+
+
+@app.get("/api/auth/github/login")
+def github_login() -> RedirectResponse:
+    client_id = os.getenv("GITHUB_CLIENT_ID", "").strip()
+    if not client_id:
+        raise HTTPException(
+            status_code=503,
+            detail="GITHUB_CLIENT_ID is not configured in backend/.env.",
+        )
+    params = {
+        "client_id": client_id,
+        "redirect_uri": GITHUB_REDIRECT_URI,
+        "scope": "read:user user:email",
+    }
+    return RedirectResponse(
+        url=f"https://github.com/login/oauth/authorize?{urlencode(params)}"
+    )
+
+
+@app.get("/api/auth/github/callback")
+async def github_callback(
+    code: str | None = None, error: str | None = None
+) -> RedirectResponse:
+    if error or not code:
+        return RedirectResponse(url=f"{FRONTEND_ORIGIN}/signin?error=github_cancelled")
+
+    client_id = os.getenv("GITHUB_CLIENT_ID", "").strip()
+    client_secret = os.getenv("GITHUB_CLIENT_SECRET", "").strip()
+    if not client_id or not client_secret:
+        return RedirectResponse(
+            url=f"{FRONTEND_ORIGIN}/signin?error=github_not_configured"
+        )
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        token_resp = await client.post(
+            "https://github.com/login/oauth/access_token",
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "code": code,
+                "redirect_uri": GITHUB_REDIRECT_URI,
+            },
+            headers={"Accept": "application/json"},
+        )
+        if token_resp.status_code != 200:
+            return RedirectResponse(
+                url=f"{FRONTEND_ORIGIN}/signin?error=github_token_failed"
+            )
+        access_token = token_resp.json().get("access_token")
+        if not access_token:
+            return RedirectResponse(
+                url=f"{FRONTEND_ORIGIN}/signin?error=github_no_token"
+            )
+
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/vnd.github+json",
+        }
+        user_resp = await client.get("https://api.github.com/user", headers=headers)
+        if user_resp.status_code != 200:
+            return RedirectResponse(
+                url=f"{FRONTEND_ORIGIN}/signin?error=github_profile_failed"
+            )
+        profile = user_resp.json()
+        name = profile.get("name") or profile.get("login") or ""
+        email = profile.get("email")
+
+        if not email:
+            emails_resp = await client.get(
+                "https://api.github.com/user/emails", headers=headers
+            )
+            if emails_resp.status_code == 200:
+                for entry in emails_resp.json():
+                    if entry.get("primary") and entry.get("verified"):
+                        email = entry.get("email")
+                        break
+                if not email and emails_resp.json():
+                    email = emails_resp.json()[0].get("email")
+
+        if not email:
+            return RedirectResponse(
+                url=f"{FRONTEND_ORIGIN}/signin?error=github_no_email"
+            )
+
+    _, session_token = upsert_oauth_user(name, email)
+    return RedirectResponse(
+        url=f"{FRONTEND_ORIGIN}/auth/callback?token={session_token}"
+    )
+
+
 @app.post("/api/scans", response_model=ScanJob)
 async def create_scan(
     req: ScanRequest, authorization: str | None = Header(default=None)
