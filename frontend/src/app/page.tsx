@@ -304,6 +304,17 @@ function ReportMarkdown({ content }: { content: string }) {
         const line = rawLine.trim();
         if (!line) return <div key={idx} className="h-1" />;
 
+        // Hide developer-local LLM key / .env setup instructions from end users
+        const lower = line.toLowerCase();
+        if (
+          lower.includes("gemini_api_key") ||
+          lower.includes("groq_api_key") ||
+          lower.includes("ollama") ||
+          lower.includes("backend/.env")
+        ) {
+          return null;
+        }
+
         if (line.startsWith("## ")) {
           return (
             <h3
@@ -657,21 +668,16 @@ export default function Home() {
     <div className="mesh-bg relative min-h-screen overflow-x-hidden">
       <div className="scanline-overlay" aria-hidden="true" />
 
-      {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#08090d]/95 backdrop-blur-md">
+      {/* Fixed Top Header */}
+      <header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#08090d]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <a href="#audit" className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#54e78b]/35 bg-[#54e78b]/10 text-[#54e78b]">
               <Eye className="h-5 w-5" />
             </div>
-            <div className="leading-tight">
-              <span className="font-display text-lg font-bold tracking-tight text-white">
-                BlindSpot
-              </span>
-              <span className="hidden text-[11px] font-mono text-zinc-400 sm:block">
-                Team Cold Start
-              </span>
-            </div>
+            <span className="font-display text-lg font-bold tracking-tight text-white">
+              BlindSpot
+            </span>
           </a>
 
           <nav className="hidden items-center gap-1 md:flex" aria-label="Primary sections">
@@ -721,14 +727,10 @@ export default function Home() {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 mx-auto max-w-7xl px-4 pb-24 pt-8 sm:px-6 md:pb-14 lg:px-8">
+      <main className="relative z-10 mx-auto max-w-7xl px-4 pb-24 pt-24 sm:px-6 md:pb-14 lg:px-8">
         {/* Hero & URL Audit Bar */}
         <section id="audit" className="mb-8">
           <div className="mb-6 max-w-4xl">
-            <div className="mb-3 inline-flex max-w-full items-center gap-2 whitespace-nowrap rounded-full border border-[#54e78b]/25 bg-[#54e78b]/10 px-2.5 py-1 font-mono text-[10px] font-medium text-[#54e78b] sm:px-3 sm:text-[11px]">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Winter Hacks · WeMakeDevs × AWS</span>
-            </div>
             <h1 className="font-display text-[1.75rem] font-bold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-[2.75rem]">
               Audit every layer from a{" "}
               <span className="whitespace-nowrap bg-gradient-to-r from-[#54e78b] to-cyan-300 bg-clip-text text-transparent">
@@ -846,10 +848,15 @@ export default function Home() {
         {/* Animated Health Score & Bento Summary */}
         {job && job.status === "completed" && (
           <section className="animate-fade-up mb-8 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
-                01 / SUMMARY
-              </span>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
+                  01 / SUMMARY
+                </div>
+                <h2 className="mt-1 font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
+                  Audit Summary
+                </h2>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 {(() => {
                   const urgent = job.summary.critical + job.summary.high;
@@ -993,8 +1000,13 @@ export default function Home() {
               id="evidence"
               className="glass-card animate-fade-up rounded-lg p-4 sm:p-5 lg:sticky lg:top-24 lg:col-span-6"
             >
-              <div className="mb-3 font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
-                02 / EVIDENCE
+              <div className="mb-4">
+                <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
+                  02 / EVIDENCE
+                </div>
+                <h2 className="mt-1 font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
+                  Visual Evidence
+                </h2>
               </div>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#09090b]/80 p-1">
@@ -1109,18 +1121,20 @@ export default function Home() {
               id="issues"
               className="glass-card animate-fade-up rounded-lg p-4 sm:p-5 lg:col-span-6"
             >
-              <div className="mb-3 font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
-                03 / FINDINGS
-              </div>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-orange-400" />
-                  <h2 className="font-display text-base font-semibold text-white">
-                    Detected Issues
-                  </h2>
-                  <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                    {filteredIssues.length}
-                  </span>
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
+                    03 / FINDINGS
+                  </div>
+                  <div className="mt-1 flex items-center gap-2.5">
+                    <ShieldAlert className="h-5 w-5 text-orange-400" />
+                    <h2 className="font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
+                      Findings
+                    </h2>
+                    <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-xs text-zinc-300">
+                      {filteredIssues.length}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -1243,16 +1257,16 @@ export default function Home() {
             id="endpoints"
             className="glass-card animate-fade-up mt-8 rounded-lg p-4 sm:p-5"
           >
-            <div className="mb-2 font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
-              04 / ENDPOINTS
-            </div>
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Server className="h-4 w-4 text-cyan-400" />
-                <h2 className="font-display text-base font-semibold text-white">
-                  Discovered API Endpoints
+            <div className="mb-4">
+              <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
+                04 / ENDPOINTS
+              </div>
+              <div className="mt-1 flex items-center gap-2.5">
+                <Server className="h-5 w-5 text-cyan-400" />
+                <h2 className="font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
+                  API Endpoints
                 </h2>
-                <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-xs text-zinc-300">
                   {job.discovered_endpoints?.length ?? 0}
                 </span>
               </div>
@@ -1352,33 +1366,38 @@ export default function Home() {
             id="report"
             className="animate-fade-up mt-6 overflow-hidden rounded-lg border border-white/10 bg-[#0c0e13]"
           >
-            <div className="border-b border-white/10 bg-[#08090d] px-4 py-2.5 sm:px-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-300">
-                  05 / AI REPORT · AWS STRANDS AGENTS // EXECUTIVE REPORT
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
+            <div className="border-b border-white/10 bg-[#08090d] px-5 py-4 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
+                    05 / AI REPORT
+                  </div>
+                  <h2 className="mt-1 font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
+                    AI Audit Report
+                  </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
                   <span
-                    className={`whitespace-nowrap rounded-md border border-white/10 bg-[#0c0e13] px-2 py-0.5 font-mono text-[11px] font-semibold ${scorePalette.text}`}
+                    className={`whitespace-nowrap rounded-lg border border-white/10 bg-[#0c0e13] px-3 py-1.5 font-mono text-xs font-semibold sm:text-sm ${scorePalette.text}`}
                   >
                     Score {job.summary.score}/100
                   </span>
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-cyan-200">
-                    <Cpu className="h-3 w-3 shrink-0" />
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 font-mono text-xs font-medium text-cyan-200 sm:text-sm">
+                    <Cpu className="h-3.5 w-3.5 shrink-0" />
                     strands-agents SDK
                   </span>
                   <button
                     type="button"
                     onClick={downloadPdf}
                     disabled={downloadingPdf}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#54e78b]/35 bg-[#54e78b]/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[#54e78b]/40 bg-[#54e78b]/15 px-3.5 py-2 font-mono text-xs font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/25 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
                   >
                     {downloadingPdf ? (
-                      <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                     ) : (
-                      <Download className="h-3 w-3 shrink-0" />
+                      <Download className="h-4 w-4 shrink-0" />
                     )}
-                    PDF
+                    Download PDF
                   </button>
                 </div>
               </div>
@@ -1390,10 +1409,10 @@ export default function Home() {
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className="font-display text-lg font-bold text-white">
-                    Prioritized Audit Synthesis
-                  </h2>
-                  <p className="font-mono text-[11px] text-zinc-400">
+                  <h3 className="font-display text-base font-semibold text-white md:text-lg">
+                    AWS Strands Agents — Executive Synthesis
+                  </h3>
+                  <p className="font-mono text-xs text-zinc-400">
                     Action plan synthesized across enabled layers
                   </p>
                 </div>
@@ -1446,9 +1465,9 @@ export default function Home() {
         <footer className="footer-pinstripe mt-12 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0c0e13] px-5 py-4 font-mono text-[11px] text-zinc-400">
           <span className="inline-flex items-center gap-1.5">
             <Clock className="h-3.5 w-3.5 text-[#54e78b]" />
-            BlindSpot · Team Cold Start (BGFFFT)
+            BlindSpot · 3-Layer AI Website Auditor
           </span>
-          <span>Playwright · Pillow · FastAPI · Next.js · AWS Strands Agents</span>
+          <span>Powered by AWS Strands Agents</span>
         </footer>
       </main>
 
