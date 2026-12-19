@@ -601,6 +601,24 @@ export default function Home() {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+
+  const getInitials = (name: string) =>
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("") || "U";
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setProfileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [profileOpen]);
 
   const signOut = async () => {
     try {
@@ -835,24 +853,47 @@ export default function Home() {
             </button>
 
             {user ? (
-              <div className="flex items-center gap-2">
-                <span
-                  title={user.email}
-                  className="hidden h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-[#0c0e13] px-3 text-xs font-medium text-zinc-200 sm:inline-flex"
-                >
-                  <UserIcon className="h-3.5 w-3.5 text-cyan-400" />
-                  <span className="max-w-[120px] truncate">{user.name}</span>
-                </span>
+              <div className="relative">
                 <button
                   type="button"
-                  onClick={signOut}
-                  title="Sign out"
-                  aria-label="Sign out"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-3 text-xs font-medium text-zinc-300 transition hover:border-red-500/40 hover:text-red-300"
+                  onClick={() => setProfileOpen((v) => !v)}
+                  aria-label="Open profile menu"
+                  aria-expanded={profileOpen}
+                  title={user.name}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#54e78b]/40 bg-[#54e78b]/15 font-display text-xs font-bold text-[#54e78b] transition hover:bg-[#54e78b]/25"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">Sign Out</span>
+                  {getInitials(user.name)}
                 </button>
+                {profileOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setProfileOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute right-0 z-50 mt-2 w-56 rounded-lg border border-white/10 bg-[#0c0e13] p-1.5 shadow-2xl">
+                      <div className="border-b border-white/10 px-3 py-2">
+                        <div className="truncate text-sm font-semibold text-white">
+                          {user.name}
+                        </div>
+                        <div className="truncate font-mono text-[11px] text-zinc-400">
+                          {user.email}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          signOut();
+                        }}
+                        className="mt-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-red-300 transition hover:bg-red-500/10"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        Sign Out
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <div className="flex items-center gap-2">
@@ -1007,25 +1048,25 @@ export default function Home() {
                   Audit Summary
                 </h2>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-4">
                 {(() => {
                   const urgent = job.summary.critical + job.summary.high;
                   return (
                     <div
-                      className={`inline-flex items-center gap-2 rounded-md border px-3 py-1 font-mono text-[11px] ${
-                        urgent > 0
-                          ? "border-amber-500/30 bg-amber-500/[0.08] text-amber-200"
-                          : "border-[#54e78b]/30 bg-[#54e78b]/[0.08] text-[#54e78b]"
+                      className={`inline-flex items-center gap-2 font-mono text-xs ${
+                        urgent > 0 ? "text-amber-200" : "text-zinc-300"
                       }`}
                     >
                       <span
-                        className={`h-2 w-2 rounded-full ${
+                        className={`h-2 w-2 shrink-0 rounded-full ${
                           urgent > 0 ? "bg-red-400" : "bg-[#54e78b]"
                         }`}
                       />
-                      {urgent > 0
-                        ? `Needs you: ${urgent} critical/high issue${urgent === 1 ? "" : "s"} to review`
-                        : "All clear: 0 critical/high issues"}
+                      <span>
+                        {urgent > 0
+                          ? `Needs you: ${urgent} critical/high issue${urgent === 1 ? "" : "s"}`
+                          : "All clear · 0 critical/high"}
+                      </span>
                     </div>
                   );
                 })()}
@@ -1033,7 +1074,7 @@ export default function Home() {
                   type="button"
                   onClick={downloadPdf}
                   disabled={downloadingPdf}
-                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#54e78b]/35 bg-[#54e78b]/10 px-3.5 font-mono text-xs font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/20 disabled:cursor-not-allowed disabled:opacity-60 sm:h-9 sm:text-sm"
+                  className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-[#54e78b]/40 bg-[#54e78b]/15 px-4 font-mono text-xs font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/25 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
                 >
                   {downloadingPdf ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1144,11 +1185,11 @@ export default function Home() {
 
         {/* Evidence Screenshot Viewer & Issues Split */}
         {job && job.status === "completed" && (
-          <div className="grid items-start gap-6 lg:grid-cols-12">
+          <div className="grid items-stretch gap-6 lg:grid-cols-12">
             {/* Evidence Screenshot Viewer */}
             <section
               id="evidence"
-              className="glass-card animate-fade-up min-w-0 rounded-lg p-4 sm:p-5 lg:sticky lg:top-24 lg:col-span-6"
+              className="glass-card animate-fade-up flex min-w-0 flex-col rounded-lg p-4 sm:p-5 lg:col-span-6 lg:h-[620px]"
             >
               <div className="mb-4">
                 <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
@@ -1226,8 +1267,8 @@ export default function Home() {
               </div>
 
               {/* Browser Chrome Frame */}
-              <div className="overflow-hidden rounded-xl border border-white/10 bg-[#09090b]">
-                <div className="flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-3 py-2">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-white/10 bg-[#09090b]">
+                <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-white/[0.03] px-3 py-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-red-500/75" />
                   <span className="h-2.5 w-2.5 rounded-full bg-amber-400/75" />
                   <span className="h-2.5 w-2.5 rounded-full bg-[#54e78b]/75" />
@@ -1238,27 +1279,27 @@ export default function Home() {
 
                 {activeScreenshot ? (
                   viewportTab === "mobile" ? (
-                    <div className="flex items-center justify-center bg-[#060608] px-4 py-5">
-                      <div className="mx-auto w-full max-w-[260px] rounded-[1.5rem] border border-white/15 bg-[#0c0e13] p-2 shadow-lg">
-                        <div className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/15" />
+                    <div className="flex min-h-0 flex-1 items-center justify-center bg-[#060608] px-4 py-4">
+                      <div className="mx-auto flex h-full max-h-[395px] w-full max-w-[240px] flex-col rounded-[1.5rem] border border-white/15 bg-[#0c0e13] p-2 shadow-lg">
+                        <div className="mx-auto mb-1.5 h-1 w-10 shrink-0 rounded-full bg-white/15" />
                         <img
                           src={`${API_BASE}${activeScreenshot}`}
                           alt={`${viewportTab} ${showAnnotated ? "annotated" : "raw"} screenshot`}
-                          className="mx-auto max-h-[460px] w-full rounded-[1rem] object-contain"
+                          className="min-h-0 w-full flex-1 rounded-[1rem] object-contain"
                         />
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center bg-[#060608] p-2">
+                    <div className="flex min-h-0 flex-1 items-center justify-center bg-[#060608] p-2">
                       <img
                         src={`${API_BASE}${activeScreenshot}`}
                         alt={`${viewportTab} ${showAnnotated ? "annotated" : "raw"} screenshot`}
-                        className="max-h-[520px] w-auto rounded-lg object-contain"
+                        className="max-h-full w-auto rounded-md object-contain"
                       />
                     </div>
                   )
                 ) : (
-                  <div className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-zinc-500">
+                  <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-zinc-500">
                     <ImageIcon className="h-6 w-6 opacity-50" />
                     <span>No screenshot captured for this view</span>
                   </div>
@@ -1269,52 +1310,83 @@ export default function Home() {
             {/* Interactive Issue Cards */}
             <section
               id="issues"
-              className="glass-card animate-fade-up min-w-0 rounded-lg p-4 sm:p-5 lg:col-span-6"
+              className="glass-card animate-fade-up flex min-w-0 flex-col rounded-lg p-4 sm:p-5 lg:col-span-6 lg:h-[620px]"
             >
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest text-emerald-400/80">
-                    <span>03 / FINDINGS</span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-2.5">
-                    <h2 className="font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
-                      Findings
-                    </h2>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-xs text-zinc-300">
-                      <ShieldAlert className="h-3 w-3 text-orange-400" />
-                      {filteredIssues.length}
-                    </span>
+              <div className="mb-3 shrink-0 space-y-2.5">
+                <div className="flex items-end justify-between gap-2">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest text-emerald-400/80">
+                      <span>03 / FINDINGS</span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-2.5">
+                      <h2 className="font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
+                        Findings
+                      </h2>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-xs text-zinc-300">
+                        <ShieldAlert className="h-3 w-3 text-orange-400" />
+                        {filteredIssues.length}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    value={layerFilter}
-                    onChange={(e) => setLayerFilter(e.target.value)}
-                    aria-label="Filter by layer"
-                    className="rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-200 focus:border-cyan-400 focus:outline-none"
-                  >
-                    <option value="all">All Layers</option>
-                    <option value="1">Layer 1 (UI)</option>
-                    <option value="2">Layer 2 (Flows)</option>
-                    <option value="3">Layer 3 (API)</option>
-                  </select>
-                  <select
-                    value={severityFilter}
-                    onChange={(e) => setSeverityFilter(e.target.value)}
-                    aria-label="Filter by severity"
-                    className="rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-200 focus:border-cyan-400 focus:outline-none"
-                  >
-                    <option value="all">All Severities</option>
-                    <option value="critical">Critical</option>
-                    <option value="high">High</option>
-                    <option value="medium">Medium</option>
-                    <option value="low">Low</option>
-                  </select>
+                {/* Pill Filter Buttons */}
+                <div className="flex flex-col gap-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { value: "all", label: "All Layers" },
+                      { value: "1", label: "L1" },
+                      { value: "2", label: "L2" },
+                      { value: "3", label: "L3" },
+                    ].map((opt) => {
+                      const active = layerFilter === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setLayerFilter(opt.value)}
+                          aria-pressed={active}
+                          className={`rounded-full border px-2.5 py-1 font-mono font-medium transition ${
+                            active
+                              ? "border-cyan-400/50 bg-cyan-500/15 text-cyan-200"
+                              : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { value: "all", label: "All" },
+                      { value: "critical", label: "Critical" },
+                      { value: "high", label: "High" },
+                      { value: "medium", label: "Medium" },
+                      { value: "low", label: "Low" },
+                    ].map((opt) => {
+                      const active = severityFilter === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setSeverityFilter(opt.value)}
+                          aria-pressed={active}
+                          className={`rounded-full border px-2.5 py-1 font-mono font-medium transition ${
+                            active
+                              ? "border-[#54e78b]/50 bg-[#54e78b]/15 text-[#54e78b]"
+                              : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
-              <div className="hud-scroll max-h-[420px] space-y-2.5 overflow-y-auto pr-1 lg:max-h-[445px]">
+              <div className="hud-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
                 {filteredIssues.length === 0 ? (
                   <div className="rounded-xl border border-[#54e78b]/25 bg-[#54e78b]/10 p-8 text-center text-sm text-[#54e78b]">
                     No issues match the selected filters.
