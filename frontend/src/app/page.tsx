@@ -1079,7 +1079,7 @@ export default function Home() {
                   type="button"
                   onClick={downloadPdf}
                   disabled={downloadingPdf}
-                  className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-[#54e78b]/40 bg-[#54e78b]/15 px-4 font-mono text-xs font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/25 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+                  className="inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-lg border border-[#54e78b]/40 bg-[#54e78b]/15 px-3.5 font-mono text-xs font-semibold text-[#54e78b] transition hover:bg-[#54e78b]/25 disabled:cursor-not-allowed disabled:opacity-60 sm:h-9 sm:text-sm"
                 >
                   {downloadingPdf ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1320,8 +1320,8 @@ export default function Home() {
               <div className="mb-3 shrink-0 space-y-2.5">
                 <div className="flex items-end justify-between gap-2">
                   <div>
-                    <div className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest text-emerald-400/80">
-                      <span>03 / FINDINGS</span>
+                    <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
+                      03 / FINDINGS
                     </div>
                     <div className="mt-1 flex items-center gap-2.5">
                       <h2 className="font-display text-xl font-semibold tracking-tight text-white md:text-2xl">
