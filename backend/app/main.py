@@ -7,7 +7,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Coroutine
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 import httpx
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,7 +30,11 @@ from .auth import (
 )
 from .models import Issue, ScanJob, ScanRequest, ScanSummary
 from .pdf_report import render_pdf_bytes
-from .scanners.layer1_ui import run_layer1_scan, stamp_annotation_summary
+from .scanners.layer1_ui import (
+    discover_same_origin_pages,
+    run_layer1_scan,
+    stamp_annotation_summary,
+)
 from .scanners.layer2_flows import run_layer2_scan
 from .scanners.layer3_api import run_layer3_scan
 from .storage import SCREENSHOTS_DIR, get_job, get_job_owner, init_db, list_jobs, save_job
@@ -89,6 +93,48 @@ def _run_playwright_coro(
     return asyncio.run(coro_fn(*args))
 
 
+def _dedupe_endpoints(endpoints: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deduplicate discovered API endpoints by (method, origin + path)."""
+    seen: dict[tuple[str, str], dict[str, Any]] = {}
+    for ep in endpoints:
+        method = str(ep.get("method", "GET")).upper()
+        raw_url = str(ep.get("url", ""))
+        p = urlparse(raw_url)
+        key = (method, f"{p.scheme}://{p.netloc}{p.path}")
+        if key not in seen:
+            seen[key] = ep
+    return list(seen.values())
+
+
+def _dedupe_issues_across_pages(issues: list[Issue]) -> list[Issue]:
+    """Deduplicate repeated findings across crawled pages by (layer, title, target) with a page count."""
+    grouped: dict[tuple[int, str, str], dict[str, Any]] = {}
+    ordered: list[tuple[int, str, str]] = []
+    for issue in issues:
+        key = (issue.layer, issue.title, issue.target or "")
+        page_label = urlparse(issue.page_url).path or "/" if issue.page_url else "/"
+        if key not in grouped:
+            grouped[key] = {"issue": issue, "pages": [page_label]}
+            ordered.append(key)
+        else:
+            if page_label not in grouped[key]["pages"]:
+                grouped[key]["pages"].append(page_label)
+
+    result: list[Issue] = []
+    for key in ordered:
+        entry = grouped[key]
+        iss: Issue = entry["issue"]
+        pages: list[str] = entry["pages"]
+        if len(pages) > 1:
+            iss.metadata["page_count"] = len(pages)
+            iss.metadata["pages"] = pages
+            suffix = f" (seen on {len(pages)} pages)"
+            if iss.location and suffix not in iss.location:
+                iss.location = f"{iss.location}{suffix}"
+        result.append(iss)
+    return result
+
+
 async def _execute_scan(job_id: str) -> None:
     job = get_job(job_id)
     if not job:
@@ -100,12 +146,19 @@ async def _execute_scan(job_id: str) -> None:
         screenshots: dict[str, str] = {}
         discovered_endpoints: list[dict] = []
 
+        # Discover same-origin pages once so both L1 and L2 crawl the same set
+        job.progress_message = "Discovering same-origin pages..."
+        save_job(job)
+        crawled_pages = await asyncio.to_thread(
+            _run_playwright_coro, discover_same_origin_pages, job.url, job.max_pages
+        )
+
         if 1 in job.layers:
             def _on_l1_progress(msg: str) -> None:
                 job.progress_message = msg
                 save_job(job)
 
-            job.progress_message = "Running Layer 1: Discovering same-origin pages..."
+            job.progress_message = f"Running Layer 1 across {len(crawled_pages)} page(s)..."
             save_job(job)
             l1_issues, l1_shots = await asyncio.to_thread(
                 _run_playwright_coro,
@@ -115,19 +168,35 @@ async def _execute_scan(job_id: str) -> None:
                 SCREENSHOTS_DIR,
                 job.max_pages,
                 _on_l1_progress,
+                crawled_pages,
             )
             all_issues.extend(l1_issues)
             screenshots.update(l1_shots)
 
         if 2 in job.layers:
-            job.progress_message = "Running Layer 2: Interactive Flows & Network scan..."
-            save_job(job)
-            l2_issues, l2_endpoints, l2_shots = await asyncio.to_thread(
-                _run_playwright_coro, run_layer2_scan, job.url, job.job_id, SCREENSHOTS_DIR
-            )
-            all_issues.extend(l2_issues)
-            discovered_endpoints.extend(l2_endpoints)
-            screenshots.update(l2_shots)
+            l2_counter = 1
+            for idx, page_url in enumerate(crawled_pages):
+                page_path = urlparse(page_url).path or "/"
+                job.progress_message = (
+                    f"Running Layer 2 on page {idx + 1} of {len(crawled_pages)}: {page_path}"
+                )
+                save_job(job)
+                l2_issues, l2_endpoints, l2_shots = await asyncio.to_thread(
+                    _run_playwright_coro,
+                    run_layer2_scan,
+                    page_url,
+                    job.job_id,
+                    SCREENSHOTS_DIR,
+                )
+                for iss in l2_issues:
+                    iss.id = f"L2-{l2_counter}"
+                    l2_counter += 1
+                all_issues.extend(l2_issues)
+                discovered_endpoints.extend(l2_endpoints)
+                if idx == 0:
+                    screenshots.update(l2_shots)
+
+        discovered_endpoints = _dedupe_endpoints(discovered_endpoints)
 
         if 3 in job.layers:
             job.progress_message = "Running Layer 3: API & Security Surface audit..."
@@ -135,6 +204,7 @@ async def _execute_scan(job_id: str) -> None:
             l3_issues = await run_layer3_scan(job.url, discovered_endpoints)
             all_issues.extend(l3_issues)
 
+        all_issues = _dedupe_issues_across_pages(all_issues)
         job.issues = all_issues
         job.discovered_endpoints = discovered_endpoints
         job.screenshots = screenshots

@@ -417,12 +417,32 @@ async def _discover_same_origin_links(page: Page, base_url: str, max_pages: int)
     return urls
 
 
+async def discover_same_origin_pages(url: str, max_pages: int = 15) -> list[str]:
+    """Launch a quick headless page to discover up to max_pages unique same-origin URLs."""
+    max_pages = max(1, min(15, max_pages))
+    if max_pages <= 1:
+        return [url]
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        context = await browser.new_context(viewport={"width": 1440, "height": 900})
+        page = await context.new_page()
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=20000)
+            return await _discover_same_origin_links(page, url, max_pages)
+        except Exception:
+            return [url]
+        finally:
+            await context.close()
+            await browser.close()
+
+
 async def run_layer1_scan(
     url: str,
     job_id: str,
     screenshots_dir: Path,
     max_pages: int = 15,
     progress_cb: Any = None,
+    pages_override: list[str] | None = None,
 ) -> tuple[list[Issue], dict[str, str]]:
     """Run Layer 1 UI & Accessibility scan with auto same-origin crawl (up to 15 pages)."""
     job_dir = screenshots_dir / job_id
@@ -441,9 +461,9 @@ async def run_layer1_scan(
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
         try:
-            # Discover pages once from the landing page if max_pages > 1
-            pages_to_scan = [url]
-            if max_pages > 1:
+            # Reuse caller-provided pages list when available
+            pages_to_scan = list(pages_override) if pages_override else [url]
+            if not pages_override and max_pages > 1:
                 disc_ctx = await browser.new_context(viewport={"width": 1440, "height": 900})
                 disc_page = await disc_ctx.new_page()
                 try:
