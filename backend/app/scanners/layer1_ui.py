@@ -39,6 +39,11 @@ DOM_AUDIT_JS = """
     return sel;
   };
 
+  const getLandmark = (el) => {
+    const lm = el.closest('header, nav, main, footer, form, section, aside');
+    return lm ? lm.tagName.toLowerCase() : 'body';
+  };
+
   const toBox = (rect) => ({
     x: Math.max(0, rect.left),
     y: Math.max(0, rect.top),
@@ -413,12 +418,16 @@ async def _discover_same_origin_links(page: Page, base_url: str, max_pages: int)
 
 
 async def run_layer1_scan(
-    url: str, job_id: str, screenshots_dir: Path, max_pages: int = 1
+    url: str,
+    job_id: str,
+    screenshots_dir: Path,
+    max_pages: int = 15,
+    progress_cb: Any = None,
 ) -> tuple[list[Issue], dict[str, str]]:
-    """Run Layer 1 UI & Accessibility scan on desktop and mobile viewports (with optional multi-page crawl)."""
+    """Run Layer 1 UI & Accessibility scan with auto same-origin crawl (up to 15 pages)."""
     job_dir = screenshots_dir / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
-    max_pages = max(1, min(5, max_pages))
+    max_pages = max(1, min(15, max_pages))
 
     issues: list[Issue] = []
     screenshots: dict[str, str] = {}
@@ -447,6 +456,14 @@ async def run_layer1_scan(
 
             for page_idx, target_url in enumerate(pages_to_scan):
                 is_landing = page_idx == 0
+                page_path = urlparse(target_url).path or "/"
+                if progress_cb:
+                    try:
+                        progress_cb(
+                            f"Scanning page {page_idx + 1} of {len(pages_to_scan)}: {page_path}"
+                        )
+                    except Exception:
+                        pass
                 for vp_name, vp_size, is_mobile in viewports:
                     context = await browser.new_context(
                         viewport=vp_size,
@@ -457,7 +474,15 @@ async def run_layer1_scan(
                     try:
                         await page.goto(target_url, wait_until="domcontentloaded", timeout=25000)
                         try:
-                            await page.wait_for_load_state("networkidle", timeout=5000)
+                            await page.wait_for_load_state("networkidle", timeout=4000)
+                        except Exception:
+                            pass
+                        # Scroll briefly to trigger lazy-loaded elements
+                        try:
+                            await page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
+                            await page.wait_for_timeout(200)
+                            await page.evaluate("() => window.scrollTo(0, 0)")
+                            await page.wait_for_timeout(150)
                         except Exception:
                             pass
 
@@ -501,6 +526,7 @@ async def run_layer1_scan(
                                 viewport=vp_name,
                                 bbox=bbox,
                                 page_url=target_url,
+                                location=f"{page_path} → {f.get('target') or vp_name}",
                                 screenshot_path=issue_shot_path,
                                 recommendation=f.get("recommendation"),
                             )

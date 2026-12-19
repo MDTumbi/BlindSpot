@@ -72,6 +72,7 @@ def _check_headers(
             description=f"{url} is served over HTTPS without an HSTS header.",
             target=url,
             recommendation="Add 'Strict-Transport-Security: max-age=31536000; includeSubDomains'.",
+            metadata={"http_evidence": f"GET {url} -> HTTPS | Missing: Strict-Transport-Security"},
         )
 
     for header_key, (sev, title, rec) in REQUIRED_SECURITY_HEADERS.items():
@@ -83,6 +84,7 @@ def _check_headers(
                 description=f"Response from {url} did not include the '{header_key}' header.",
                 target=url,
                 recommendation=rec,
+                metadata={"http_evidence": f"GET {url} | Missing: {header_key}"},
             )
 
     # Check overly permissive CORS
@@ -179,6 +181,10 @@ async def run_layer3_scan(
                 description=description,
                 target=target,
                 viewport="all",
+                page_url=url,
+                location=f"HTTP Response Header ({urlparse(target or url).path or '/'})"
+                if category in ("Security Headers", "CORS Security", "Info Disclosure")
+                else f"API Endpoint ({urlparse(target or url).path or '/'})",
                 recommendation=recommendation,
                 metadata=metadata or {},
             )

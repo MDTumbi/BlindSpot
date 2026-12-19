@@ -68,6 +68,8 @@ async def run_layer2_scan(
                 description=description,
                 target=target,
                 viewport="desktop",
+                page_url=url,
+                location=f"{parsed_base.path or '/'} → {current_action}",
                 screenshot_path=f"/screenshots/{job_id}/layer2_flow.png",
                 recommendation=recommendation,
                 metadata=metadata or {},

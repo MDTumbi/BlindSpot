@@ -100,7 +100,9 @@ interface Issue {
   bbox?: { x: number; y: number; width: number; height: number };
   screenshot_path?: string;
   page_url?: string;
+  location?: string;
   recommendation?: string;
+  metadata?: Record<string, unknown>;
 }
 
 interface ScanSummary {
@@ -668,7 +670,6 @@ function RecentScansDrawer({
 export default function Home() {
   const [url, setUrl] = useState("https://example.com");
   const [layers, setLayers] = useState<number[]>([1, 2, 3]);
-  const [maxPages, setMaxPages] = useState<number>(1);
   const [job, setJob] = useState<ScanJob | null>(null);
   const [recentJobs, setRecentJobs] = useState<ScanJob[]>([]);
   const [loading, setLoading] = useState(false);
@@ -869,7 +870,7 @@ export default function Home() {
       const res = await fetch(`${API_BASE}/api/scans`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
-        body: JSON.stringify({ url: normalized, layers, max_pages: maxPages }),
+        body: JSON.stringify({ url: normalized, layers }),
       });
       if (res.status === 401) {
         localStorage.removeItem("blindspot_token");
@@ -1150,50 +1151,28 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* 1-Click Demo Preset Chips + Max Pages */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                    Try:
-                  </span>
-                  {[
-                    { label: "example.com", value: "https://example.com" },
-                    {
-                      label: "broken_images",
-                      value: "https://the-internet.herokuapp.com/broken_images",
-                    },
-                    { label: "Self-Audit", value: "http://localhost:3000/" },
-                  ].map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => setUrl(preset.value)}
-                      className="inline-flex h-7 items-center rounded-md border border-white/15 bg-[#08090d] px-2.5 font-mono text-[11px] text-zinc-200 transition hover:border-[#54e78b]/50 hover:text-[#54e78b]"
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                    Pages:
-                  </span>
-                  {[1, 2, 3, 5].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setMaxPages(n)}
-                      aria-pressed={maxPages === n}
-                      className={`inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-[11px] font-medium transition ${
-                        maxPages === n
-                          ? "border-[#54e78b]/60 bg-[#0d2417] text-[#54e78b]"
-                          : "border-white/15 bg-[#08090d] text-zinc-300 hover:border-white/30"
-                      }`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
+              {/* 1-Click Demo Preset Chips */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-3 text-xs">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                  Try:
+                </span>
+                {[
+                  { label: "example.com", value: "https://example.com" },
+                  {
+                    label: "broken_images",
+                    value: "https://the-internet.herokuapp.com/broken_images",
+                  },
+                  { label: "Self-Audit", value: "http://localhost:3000/" },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setUrl(preset.value)}
+                    className="inline-flex h-7 items-center rounded-md border border-white/15 bg-[#08090d] px-2.5 font-mono text-[11px] text-zinc-200 transition hover:border-[#54e78b]/50 hover:text-[#54e78b]"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
             </form>
 
@@ -1659,40 +1638,56 @@ export default function Home() {
                             <p className="leading-relaxed text-zinc-300">
                               {issue.description}
                             </p>
-                            {(() => {
-                              const shotPath =
-                                issue.screenshot_path ||
-                                job.screenshots?.desktop_annotated ||
-                                job.screenshots?.desktop_raw ||
-                                job.screenshots?.mobile_annotated;
-                              if (!shotPath) return null;
-                              const fullUrl = `${API_BASE}${shotPath}`;
-                              return (
-                                <a
-                                  href={fullUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="group block overflow-hidden rounded-lg border border-white/10 bg-[#060608] transition hover:border-[#54e78b]/45"
-                                >
-                                  <img
-                                    src={fullUrl}
-                                    alt={`Evidence screenshot for ${issue.id}`}
-                                    className="max-h-[190px] w-full object-contain transition group-hover:scale-[1.01]"
-                                  />
-                                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-[#08090d] px-2.5 py-1 font-mono text-[10px] text-zinc-400">
-                                    <span>
-                                      {issue.viewport ? `${issue.viewport} view` : "evidence"} · {issue.id}
-                                      {issue.bbox
-                                        ? ` · x=${Math.round(issue.bbox.x)}, y=${Math.round(issue.bbox.y)} (${Math.round(issue.bbox.width)}×${Math.round(issue.bbox.height)}px)`
-                                        : ""}
-                                    </span>
-                                    <span className="text-[#54e78b] group-hover:underline">
-                                      Open full image ↗
-                                    </span>
-                                  </div>
-                                </a>
-                              );
-                            })()}
+                            {issue.location && (
+                              <div className="truncate font-mono text-[11px] text-zinc-400">
+                                <span className="text-zinc-500">Location: </span>
+                                <span className="text-zinc-200">{issue.location}</span>
+                              </div>
+                            )}
+                            {issue.layer === 3 ? (
+                              <div className="overflow-x-auto rounded-lg border border-cyan-500/25 bg-[#06080c] px-3 py-2.5 font-mono text-[11px] text-[#54e78b]">
+                                <span className="text-cyan-400">HTTP EVIDENCE // </span>
+                                {String(
+                                  issue.metadata?.http_evidence ||
+                                    `GET ${issue.target || job.url} | ${issue.title}`
+                                )}
+                              </div>
+                            ) : (
+                              (() => {
+                                const shotPath =
+                                  issue.screenshot_path ||
+                                  job.screenshots?.desktop_annotated ||
+                                  job.screenshots?.desktop_raw ||
+                                  job.screenshots?.mobile_annotated;
+                                if (!shotPath) return null;
+                                const fullUrl = `${API_BASE}${shotPath}`;
+                                return (
+                                  <a
+                                    href={fullUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="group block overflow-hidden rounded-lg border border-white/10 bg-[#060608] transition hover:border-[#54e78b]/45"
+                                  >
+                                    <img
+                                      src={fullUrl}
+                                      alt={`Evidence screenshot for ${issue.id}`}
+                                      className="max-h-[190px] w-full object-contain transition group-hover:scale-[1.01]"
+                                    />
+                                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-[#08090d] px-2.5 py-1 font-mono text-[10px] text-zinc-400">
+                                      <span>
+                                        {issue.viewport ? `${issue.viewport} view` : "evidence"} · {issue.id}
+                                        {issue.bbox
+                                          ? ` · x=${Math.round(issue.bbox.x)}, y=${Math.round(issue.bbox.y)} (${Math.round(issue.bbox.width)}×${Math.round(issue.bbox.height)}px)`
+                                          : ""}
+                                      </span>
+                                      <span className="text-[#54e78b] group-hover:underline">
+                                        Open full image ↗
+                                      </span>
+                                    </div>
+                                  </a>
+                                );
+                              })()
+                            )}
                             {issue.target && (
                               <div className="flex items-center justify-between gap-2 overflow-x-auto rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 font-mono text-[11px] text-cyan-300">
                                 <div className="min-w-0 truncate">

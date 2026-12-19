@@ -101,9 +101,11 @@ async def _execute_scan(job_id: str) -> None:
         discovered_endpoints: list[dict] = []
 
         if 1 in job.layers:
-            job.progress_message = (
-                f"Running Layer 1: UI & Accessibility scan ({job.max_pages} page{'s' if job.max_pages > 1 else ''})..."
-            )
+            def _on_l1_progress(msg: str) -> None:
+                job.progress_message = msg
+                save_job(job)
+
+            job.progress_message = "Running Layer 1: Discovering same-origin pages..."
             save_job(job)
             l1_issues, l1_shots = await asyncio.to_thread(
                 _run_playwright_coro,
@@ -112,6 +114,7 @@ async def _execute_scan(job_id: str) -> None:
                 job.job_id,
                 SCREENSHOTS_DIR,
                 job.max_pages,
+                _on_l1_progress,
             )
             all_issues.extend(l1_issues)
             screenshots.update(l1_shots)

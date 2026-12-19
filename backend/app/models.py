@@ -28,6 +28,7 @@ class Issue(BaseModel):
     bbox: Optional[BoundingBox] = None
     screenshot_path: Optional[str] = None
     page_url: Optional[str] = None
+    location: Optional[str] = None
     recommendation: Optional[str] = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -35,7 +36,7 @@ class Issue(BaseModel):
 class ScanRequest(BaseModel):
     url: HttpUrl
     layers: list[Literal[1, 2, 3]] = Field(default_factory=lambda: [1, 2, 3])
-    max_pages: int = Field(default=1, ge=1, le=5)
+    max_pages: int = Field(default=15, ge=1, le=15)
     github_repo_url: Optional[str] = None
 
 
@@ -53,7 +54,7 @@ class ScanJob(BaseModel):
     job_id: str
     url: str
     layers: list[int]
-    max_pages: int = 1
+    max_pages: int = 15
     status: JobStatus = "queued"
     progress_message: str = "Queued"
     created_at: str = Field(

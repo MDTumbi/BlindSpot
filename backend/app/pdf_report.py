@@ -276,6 +276,22 @@ def _build_report_html(job: ScanJob, screenshots_dir: Path) -> str:
                     f'{esc(iss.id)} · {esc(iss.viewport or "all")} view{esc(loc_str)}{esc(page_label)}'
                     f"</div></div>"
                 )
+        loc_line_html = (
+            f'<div class="issue-target"><strong>Location:</strong> <code>{esc(iss.location)}</code></div>'
+            if iss.location
+            else ""
+        )
+        http_ev_html = ""
+        if iss.layer == 3:
+            ev_text = str(
+                iss.metadata.get("http_evidence")
+                or f"GET {iss.target or job.url} | {iss.title}"
+            )
+            http_ev_html = (
+                f'<div style="margin:6px 0;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#0f172a;color:#54e78b;font-family:ui-monospace,monospace;font-size:9px;word-break:break-all;">'
+                f'<span style="color:#94a3b8;">HTTP EVIDENCE // </span>{esc(ev_text)}'
+                f"</div>"
+            )
         issue_cards += f"""
         <div class="issue-card avoid-break">
           <div class="issue-head">
@@ -285,7 +301,8 @@ def _build_report_html(job: ScanJob, screenshots_dir: Path) -> str:
             <span class="issue-id">{esc(iss.id)} · {esc(iss.viewport or 'all')}</span>
           </div>
           <div class="issue-title">{esc(iss.title)}</div>
-          {per_issue_shot_html}
+          {loc_line_html}
+          {http_ev_html if iss.layer == 3 else per_issue_shot_html}
           <div class="issue-plain"><strong>Why it matters (Plain English):</strong> {esc(_plain_english(iss.category, iss.title))}</div>
           <div class="issue-desc"><strong>Technical Detail:</strong> {esc(iss.description)}</div>
           {target_html}
