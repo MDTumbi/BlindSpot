@@ -200,6 +200,10 @@ async def create_scan(
     req: ScanRequest, authorization: str | None = Header(default=None)
 ) -> ScanJob:
     user = get_user_by_token(_extract_bearer(authorization))
+    if not user:
+        raise HTTPException(
+            status_code=401, detail="Please sign in to run an audit."
+        )
     job_id = uuid.uuid4().hex[:10]
     job = ScanJob(
         job_id=job_id,
@@ -208,7 +212,7 @@ async def create_scan(
         status="queued",
         progress_message="Queued for scan",
     )
-    save_job(job, user_id=user["id"] if user else None)
+    save_job(job, user_id=user["id"])
     asyncio.create_task(_execute_scan(job_id))
     return job
 
@@ -217,7 +221,7 @@ async def create_scan(
 def get_scans(authorization: str | None = Header(default=None)) -> list[ScanJob]:
     user = get_user_by_token(_extract_bearer(authorization))
     if not user:
-        return []
+        raise HTTPException(status_code=401, detail="Please sign in to view scans.")
     return list_jobs(user_id=user["id"], limit=20)
 
 
@@ -225,14 +229,15 @@ def get_scans(authorization: str | None = Header(default=None)) -> list[ScanJob]
 def get_scan(
     job_id: str, authorization: str | None = Header(default=None)
 ) -> ScanJob:
+    user = get_user_by_token(_extract_bearer(authorization))
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in to view this scan.")
     job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Scan job not found")
     owner = get_job_owner(job_id)
-    if owner:
-        user = get_user_by_token(_extract_bearer(authorization))
-        if not user or user["id"] != owner:
-            raise HTTPException(status_code=403, detail="Access denied")
+    if owner and user["id"] != owner:
+        raise HTTPException(status_code=403, detail="Access denied")
     return job
 
 
@@ -240,14 +245,17 @@ def get_scan(
 async def download_scan_pdf(
     job_id: str, authorization: str | None = Header(default=None)
 ) -> Response:
+    user = get_user_by_token(_extract_bearer(authorization))
+    if not user:
+        raise HTTPException(
+            status_code=401, detail="Please sign in to download this PDF report."
+        )
     job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Scan job not found")
     owner = get_job_owner(job_id)
-    if owner:
-        user = get_user_by_token(_extract_bearer(authorization))
-        if not user or user["id"] != owner:
-            raise HTTPException(status_code=403, detail="Access denied")
+    if owner and user["id"] != owner:
+        raise HTTPException(status_code=403, detail="Access denied")
     if job.status != "completed":
         raise HTTPException(
             status_code=400, detail="PDF report is only available for completed scans"
