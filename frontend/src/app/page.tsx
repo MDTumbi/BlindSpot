@@ -594,8 +594,28 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [viewportTab, setViewportTab] = useState<"desktop" | "mobile" | "flow">("desktop");
   const [showAnnotated, setShowAnnotated] = useState(true);
-  const [severityFilter, setSeverityFilter] = useState<string>("all");
-  const [layerFilter, setLayerFilter] = useState<string>("all");
+  const [severityFilters, setSeverityFilters] = useState<string[]>([]);
+  const [layerFilters, setLayerFilters] = useState<string[]>([]);
+
+  const toggleSeverityFilter = (val: string) => {
+    if (val === "all") {
+      setSeverityFilters([]);
+      return;
+    }
+    setSeverityFilters((prev) =>
+      prev.includes(val) ? prev.filter((x) => x !== val) : [...prev, val]
+    );
+  };
+
+  const toggleLayerFilter = (val: string) => {
+    if (val === "all") {
+      setLayerFilters([]);
+      return;
+    }
+    setLayerFilters((prev) =>
+      prev.includes(val) ? prev.filter((x) => x !== val) : [...prev, val]
+    );
+  };
   const [expandedIssueId, setExpandedIssueId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
@@ -789,8 +809,14 @@ export default function Home() {
   const activeScreenshot = job?.screenshots?.[activeScreenshotKey];
 
   const filteredIssues = (job?.issues || []).filter((issue) => {
-    const sevOk = severityFilter === "all" ? true : issue.severity === severityFilter;
-    const layerOk = layerFilter === "all" ? true : String(issue.layer) === layerFilter;
+    const sevOk =
+      severityFilters.length === 0
+        ? true
+        : severityFilters.includes(issue.severity);
+    const layerOk =
+      layerFilters.length === 0
+        ? true
+        : layerFilters.includes(String(issue.layer));
     return sevOk && layerOk;
   });
 
@@ -1049,27 +1075,6 @@ export default function Home() {
                 </h2>
               </div>
               <div className="flex flex-wrap items-center gap-4">
-                {(() => {
-                  const urgent = job.summary.critical + job.summary.high;
-                  return (
-                    <div
-                      className={`inline-flex items-center gap-2 font-mono text-xs ${
-                        urgent > 0 ? "text-amber-200" : "text-zinc-300"
-                      }`}
-                    >
-                      <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${
-                          urgent > 0 ? "bg-red-400" : "bg-[#54e78b]"
-                        }`}
-                      />
-                      <span>
-                        {urgent > 0
-                          ? `Needs you: ${urgent} critical/high issue${urgent === 1 ? "" : "s"}`
-                          : "All clear · 0 critical/high"}
-                      </span>
-                    </div>
-                  );
-                })()}
                 <button
                   type="button"
                   onClick={downloadPdf}
@@ -1157,7 +1162,7 @@ export default function Home() {
                     key={stat.label}
                     type="button"
                     onClick={() => {
-                      setSeverityFilter(stat.label.toLowerCase());
+                      setSeverityFilters([stat.label.toLowerCase()]);
                       document
                         .getElementById("issues")
                         ?.scrollIntoView({ behavior: "smooth" });
@@ -1339,17 +1344,20 @@ export default function Home() {
                       { value: "2", label: "L2" },
                       { value: "3", label: "L3" },
                     ].map((opt) => {
-                      const active = layerFilter === opt.value;
+                      const active =
+                        opt.value === "all"
+                          ? layerFilters.length === 0
+                          : layerFilters.includes(opt.value);
                       return (
                         <button
                           key={opt.value}
                           type="button"
-                          onClick={() => setLayerFilter(opt.value)}
+                          onClick={() => toggleLayerFilter(opt.value)}
                           aria-pressed={active}
                           className={`rounded-full border px-2.5 py-1 font-mono font-medium transition ${
                             active
-                              ? "border-cyan-400/50 bg-cyan-500/15 text-cyan-200"
-                              : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                              ? "border-cyan-400/60 bg-[#0c2329] text-cyan-100"
+                              : "border-white/15 bg-[#08090d] text-zinc-300 hover:border-white/30 hover:text-white"
                           }`}
                         >
                           {opt.label}
@@ -1365,17 +1373,20 @@ export default function Home() {
                       { value: "medium", label: "Medium" },
                       { value: "low", label: "Low" },
                     ].map((opt) => {
-                      const active = severityFilter === opt.value;
+                      const active =
+                        opt.value === "all"
+                          ? severityFilters.length === 0
+                          : severityFilters.includes(opt.value);
                       return (
                         <button
                           key={opt.value}
                           type="button"
-                          onClick={() => setSeverityFilter(opt.value)}
+                          onClick={() => toggleSeverityFilter(opt.value)}
                           aria-pressed={active}
                           className={`rounded-full border px-2.5 py-1 font-mono font-medium transition ${
                             active
-                              ? "border-[#54e78b]/50 bg-[#54e78b]/15 text-[#54e78b]"
-                              : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                              ? "border-[#54e78b]/60 bg-[#0d2417] text-[#54e78b]"
+                              : "border-white/15 bg-[#08090d] text-zinc-300 hover:border-white/30 hover:text-white"
                           }`}
                         >
                           {opt.label}
