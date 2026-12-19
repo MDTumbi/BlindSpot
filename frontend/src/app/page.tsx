@@ -1009,10 +1009,14 @@ export default function Home() {
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.14, ease: "easeOut" }}
-            className="glass-card rounded-lg p-4 sm:p-5"
+            transition={{ duration: 0.6, delay: 0.14, ease: "easeOut" }}
+            className="glass-card relative overflow-hidden rounded-lg p-4 sm:p-5"
           >
-            <form onSubmit={startScan} className="space-y-4">
+            <div
+              className="hero-sweep-beam absolute inset-y-0 left-0 w-1/3"
+              aria-hidden="true"
+            />
+            <form onSubmit={startScan} className="relative z-10 space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row">
                 <div className="relative flex-1">
                   <Globe className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-400" />
@@ -1029,7 +1033,7 @@ export default function Home() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex h-[46px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#54e78b] px-6 font-display text-sm font-bold text-[#05120a] transition hover:bg-[#6ef09f] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-[46px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#54e78b] px-6 font-display text-sm font-bold text-[#05120a] transition-all duration-200 hover:bg-[#6ef09f] hover:shadow-[0_0_24px_rgba(84,231,139,0.35)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {loading ? (
                     <>
@@ -1228,7 +1232,7 @@ export default function Home() {
                         .getElementById("issues")
                         ?.scrollIntoView({ behavior: "smooth" });
                     }}
-                    className={`glass-card flex flex-col justify-between rounded-lg p-4 text-left transition ${stat.ring}`}
+                    className={`glass-card flex flex-col justify-between rounded-lg p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/35 ${stat.ring}`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
@@ -1739,7 +1743,7 @@ export default function Home() {
             ].map((card) => (
               <div
                 key={card.title}
-                className="glass-card rounded-2xl p-5 transition hover:border-white/20"
+                className="glass-card rounded-2xl p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/35"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-500/10 text-cyan-300">
                   <card.icon className="h-5 w-5" />

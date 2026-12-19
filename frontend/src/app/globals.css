@@ -17,8 +17,8 @@ body {
 .mesh-bg {
   background-color: var(--bg-base);
   background-image:
-    radial-gradient(ellipse 75% 40% at 50% -12%, rgba(34, 211, 238, 0.06), transparent 60%),
-    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(34, 211, 238, 0.11), transparent 60%),
+    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
   background-size: 100% 100%, 24px 24px;
 }
 
@@ -29,12 +29,12 @@ body {
   z-index: 40;
   background-image: repeating-linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 0.012) 0px,
-    rgba(255, 255, 255, 0.012) 1px,
+    rgba(84, 231, 139, 0.03) 0px,
+    rgba(84, 231, 139, 0.03) 1px,
     transparent 1px,
     transparent 4px
   );
-  opacity: 0.35;
+  opacity: 0.5;
 }
 
 .glass-card {
@@ -61,20 +61,42 @@ section[id] {
 @keyframes hero-drift {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.7;
+    opacity: 0.85;
   }
   50% {
-    transform: translate3d(24px, -12px, 0) scale(1.06);
+    transform: translate3d(60px, -30px, 0) scale(1.15);
     opacity: 1;
   }
 }
 
 .hero-ambient-glow {
   pointer-events: none;
+  filter: blur(60px);
   background:
-    radial-gradient(ellipse 55% 45% at 25% 20%, rgba(84, 231, 139, 0.09), transparent 65%),
-    radial-gradient(ellipse 45% 40% at 75% 10%, rgba(34, 211, 238, 0.08), transparent 65%);
-  animation: hero-drift 14s ease-in-out infinite;
+    radial-gradient(ellipse 55% 45% at 25% 25%, rgba(84, 231, 139, 0.22), transparent 65%),
+    radial-gradient(ellipse 48% 42% at 75% 15%, rgba(34, 211, 238, 0.20), transparent 65%);
+  animation: hero-drift 8s ease-in-out infinite;
+}
+
+@keyframes hero-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(340%) skewX(-18deg);
+  }
+}
+
+.hero-sweep-beam {
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(84, 231, 139, 0.07),
+    rgba(34, 211, 238, 0.09),
+    transparent
+  );
+  animation: hero-sweep 5.5s ease-in-out infinite;
 }
 
 @keyframes scan-beam {
