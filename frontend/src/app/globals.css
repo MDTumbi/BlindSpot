@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 :root {
-  --bg-base: #09090b;
-  --bg-elevated: #0e0e11;
+  --bg-base: #08090d;
+  --bg-elevated: #0c0e13;
   --accent-mint: #54e78b;
   --accent-cyan: #22d3ee;
 }
@@ -17,10 +17,9 @@ body {
 .mesh-bg {
   background-color: var(--bg-base);
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(34, 211, 238, 0.12), transparent 60%),
-    radial-gradient(ellipse 60% 40% at 85% 15%, rgba(84, 231, 139, 0.08), transparent 55%),
-    radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 24px 24px;
+    radial-gradient(ellipse 75% 40% at 50% -12%, rgba(34, 211, 238, 0.06), transparent 60%),
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
 }
 
 .scanline-overlay {
@@ -30,19 +29,29 @@ body {
   z-index: 40;
   background-image: repeating-linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 0.015) 0px,
-    rgba(255, 255, 255, 0.015) 1px,
+    rgba(255, 255, 255, 0.012) 0px,
+    rgba(255, 255, 255, 0.012) 1px,
     transparent 1px,
     transparent 4px
   );
-  opacity: 0.45;
+  opacity: 0.35;
 }
 
 .glass-card {
-  background: rgba(14, 14, 17, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: var(--bg-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.bs-glow {
+  text-shadow: 0 0 18px rgba(84, 231, 139, 0.35);
+}
+
+.footer-pinstripe {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.03) 0 1px,
+    transparent 1px 40px
+  );
 }
 
 section[id] {

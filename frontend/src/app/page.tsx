@@ -175,7 +175,11 @@ function HealthScoreGauge({ score }: { score: number }) {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className={`font-display text-3xl font-bold leading-none ${palette.text}`}>
+        <span
+          className={`font-display text-3xl font-bold leading-none ${palette.text} ${
+            clamped >= 80 ? "bs-glow" : ""
+          }`}
+        >
           {clamped}
         </span>
         <span className="mt-1 font-mono text-[10px] uppercase tracking-widest text-zinc-400">
@@ -190,7 +194,7 @@ function ScanPipelineTerminal({ job }: { job: ScanJob }) {
   const activeIdx = getActiveStageIndex(job);
 
   return (
-    <div className="glass-card animate-fade-up overflow-hidden rounded-2xl border border-cyan-500/25 shadow-[0_0_40px_rgba(34,211,238,0.08)]">
+    <div className="glass-card animate-fade-up overflow-hidden rounded-lg border-white/10">
       {/* Terminal Chrome */}
       <div className="flex items-center justify-between border-b border-white/10 bg-[#0b0d10]/90 px-4 py-2.5">
         <div className="flex items-center gap-2">
@@ -585,10 +589,10 @@ export default function Home() {
       <div className="scanline-overlay" aria-hidden="true" />
 
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09090b]/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#08090d]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <a href="#audit" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#54e78b]/35 bg-[#54e78b]/10 text-[#54e78b] shadow-[0_0_16px_rgba(84,231,139,0.2)]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#54e78b]/35 bg-[#54e78b]/10 text-[#54e78b]">
               <Eye className="h-5 w-5" />
             </div>
             <div className="leading-tight">
@@ -662,7 +666,7 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="glass-card rounded-2xl p-4 shadow-2xl sm:p-5">
+          <div className="glass-card rounded-lg p-4 sm:p-5">
             <form onSubmit={startScan} className="space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row">
                 <div className="relative flex-1">
@@ -673,14 +677,14 @@ export default function Home() {
                     onChange={(e) => setUrl(e.target.value)}
                     placeholder="https://your-site.com"
                     aria-label="Target website URL"
-                    className="w-full rounded-xl border border-white/15 bg-[#09090b]/90 py-3 pl-12 pr-4 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/70 focus:outline-none focus:ring-2 focus:ring-[#54e78b]/20"
+                    className="w-full rounded-lg border border-white/10 bg-[#08090d] py-3 pl-12 pr-4 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
                     required
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#54e78b] px-6 py-3 font-display text-sm font-bold text-[#05120a] shadow-[0_0_24px_rgba(84,231,139,0.32)] transition hover:bg-[#6ef09f] hover:shadow-[0_0_32px_rgba(84,231,139,0.45)] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#54e78b] px-6 py-3 font-display text-sm font-bold text-[#05120a] transition hover:bg-[#6ef09f] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {loading ? (
                     <>
@@ -765,98 +769,127 @@ export default function Home() {
 
         {/* Animated Health Score & Bento Summary */}
         {job && job.status === "completed" && (
-          <section className="animate-fade-up mb-8 grid gap-4 lg:grid-cols-12">
-            {/* Health Score Gauge Card */}
-            <div className="glass-card flex flex-col items-center gap-5 rounded-2xl p-6 sm:flex-row lg:col-span-5">
-              <HealthScoreGauge score={job.summary.score} />
-              <div className="min-w-0 flex-1 text-center sm:text-left">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-300">
-                  <CheckCircle2 className="h-3 w-3 text-[#54e78b]" />
-                  Audit Complete
-                </div>
-                <h2 className="mt-2 font-display text-xl font-bold text-white">
-                  {scorePalette.label}
-                </h2>
-                <p className="mt-1 truncate font-mono text-xs text-zinc-400" title={job.url}>
-                  {job.url}
-                </p>
-                <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
-                  {[
-                    { key: "1", label: "L1" },
-                    { key: "2", label: "L2" },
-                    { key: "3", label: "L3" },
-                  ].map((l) => (
+          <section className="animate-fade-up mb-8 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
+                01 / SUMMARY
+              </span>
+              {(() => {
+                const urgent = job.summary.critical + job.summary.high;
+                return (
+                  <div
+                    className={`inline-flex items-center gap-2 rounded-md border px-3 py-1 font-mono text-[11px] ${
+                      urgent > 0
+                        ? "border-amber-500/30 bg-amber-500/[0.08] text-amber-200"
+                        : "border-[#54e78b]/30 bg-[#54e78b]/[0.08] text-[#54e78b]"
+                    }`}
+                  >
                     <span
-                      key={l.key}
-                      className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] text-zinc-300"
-                    >
-                      <span className="text-cyan-300">{l.label}:</span>{" "}
-                      <span className="font-semibold text-white">
-                        {job.summary.layer_counts[l.key] ?? 0}
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              </div>
+                      className={`h-2 w-2 rounded-full ${
+                        urgent > 0 ? "bg-red-400" : "bg-[#54e78b]"
+                      }`}
+                    />
+                    {urgent > 0
+                      ? `Needs you: ${urgent} critical/high issue${urgent === 1 ? "" : "s"} to review`
+                      : "All clear: 0 critical/high issues"}
+                  </div>
+                );
+              })()}
             </div>
 
-            {/* Severity Bento Grid */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-7">
-              {[
-                {
-                  label: "Critical",
-                  value: job.summary.critical,
-                  color: "text-red-400",
-                  ring: "hover:border-red-500/40",
-                  bar: "bg-red-400",
-                },
-                {
-                  label: "High",
-                  value: job.summary.high,
-                  color: "text-orange-400",
-                  ring: "hover:border-orange-500/40",
-                  bar: "bg-orange-400",
-                },
-                {
-                  label: "Medium",
-                  value: job.summary.medium,
-                  color: "text-amber-400",
-                  ring: "hover:border-amber-500/40",
-                  bar: "bg-amber-400",
-                },
-                {
-                  label: "Low",
-                  value: job.summary.low,
-                  color: "text-cyan-300",
-                  ring: "hover:border-cyan-400/40",
-                  bar: "bg-cyan-400",
-                },
-              ].map((stat) => (
-                <button
-                  key={stat.label}
-                  type="button"
-                  onClick={() => {
-                    setSeverityFilter(stat.label.toLowerCase());
-                    document
-                      .getElementById("issues")
-                      ?.scrollIntoView({ behavior: "smooth" });
-                  }}
-                  className={`glass-card flex flex-col justify-between rounded-2xl p-4 text-left transition ${stat.ring}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                      {stat.label}
+            <div className="grid gap-4 lg:grid-cols-12">
+              {/* Health Score Gauge Card */}
+              <div className="glass-card flex flex-col items-center gap-5 rounded-lg p-6 sm:flex-row lg:col-span-5">
+                <HealthScoreGauge score={job.summary.score} />
+                <div className="min-w-0 flex-1 text-center sm:text-left">
+                  <div className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-300">
+                    <CheckCircle2 className="h-3 w-3 text-[#54e78b]" />
+                    Audit Complete
+                  </div>
+                  <h2 className="mt-2 font-display text-xl font-bold text-white">
+                    {scorePalette.label}
+                  </h2>
+                  <p className="mt-1 truncate font-mono text-xs text-zinc-400" title={job.url}>
+                    {job.url}
+                  </p>
+                  <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
+                    {[
+                      { key: "1", label: "L1" },
+                      { key: "2", label: "L2" },
+                      { key: "3", label: "L3" },
+                    ].map((l) => (
+                      <span
+                        key={l.key}
+                        className="rounded-md border border-white/10 bg-[#08090d] px-2.5 py-1 font-mono text-[11px] text-zinc-300"
+                      >
+                        <span className="text-cyan-300">{l.label}:</span>{" "}
+                        <span className="font-semibold text-white">
+                          {job.summary.layer_counts[l.key] ?? 0}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Severity Bento Grid */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-7">
+                {[
+                  {
+                    label: "Critical",
+                    value: job.summary.critical,
+                    color: "text-red-400",
+                    ring: "hover:border-red-500/40",
+                    bar: "bg-red-400",
+                  },
+                  {
+                    label: "High",
+                    value: job.summary.high,
+                    color: "text-orange-400",
+                    ring: "hover:border-orange-500/40",
+                    bar: "bg-orange-400",
+                  },
+                  {
+                    label: "Medium",
+                    value: job.summary.medium,
+                    color: "text-amber-400",
+                    ring: "hover:border-amber-500/40",
+                    bar: "bg-amber-400",
+                  },
+                  {
+                    label: "Low",
+                    value: job.summary.low,
+                    color: "text-cyan-300",
+                    ring: "hover:border-cyan-400/40",
+                    bar: "bg-cyan-400",
+                  },
+                ].map((stat) => (
+                  <button
+                    key={stat.label}
+                    type="button"
+                    onClick={() => {
+                      setSeverityFilter(stat.label.toLowerCase());
+                      document
+                        .getElementById("issues")
+                        ?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className={`glass-card flex flex-col justify-between rounded-lg p-4 text-left transition ${stat.ring}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                        {stat.label}
+                      </span>
+                      <span className={`h-2 w-2 rounded-full ${stat.bar}`} />
+                    </div>
+                    <div className={`mt-3 font-display text-3xl font-bold ${stat.color}`}>
+                      {stat.value}
+                    </div>
+                    <span className="mt-1 font-mono text-[10px] text-zinc-500">
+                      Filter →
                     </span>
-                    <span className={`h-2 w-2 rounded-full ${stat.bar}`} />
-                  </div>
-                  <div className={`mt-3 font-display text-3xl font-bold ${stat.color}`}>
-                    {stat.value}
-                  </div>
-                  <span className="mt-1 text-[11px] text-zinc-500">
-                    Click to filter
-                  </span>
-                </button>
-              ))}
+                  </button>
+                ))}
+              </div>
             </div>
           </section>
         )}
@@ -867,8 +900,11 @@ export default function Home() {
             {/* Evidence Screenshot Viewer */}
             <section
               id="evidence"
-              className="glass-card animate-fade-up rounded-2xl p-4 sm:p-5 lg:col-span-6"
+              className="glass-card animate-fade-up rounded-lg p-4 sm:p-5 lg:col-span-6"
             >
+              <div className="mb-3 font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
+                02 / EVIDENCE
+              </div>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#09090b]/80 p-1">
                   <button
@@ -967,8 +1003,11 @@ export default function Home() {
             {/* Interactive Issue Cards */}
             <section
               id="issues"
-              className="glass-card animate-fade-up rounded-2xl p-4 sm:p-5 lg:col-span-6"
+              className="glass-card animate-fade-up rounded-lg p-4 sm:p-5 lg:col-span-6"
             >
+              <div className="mb-3 font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
+                03 / FINDINGS
+              </div>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldAlert className="h-4 w-4 text-orange-400" />
@@ -1076,9 +1115,9 @@ export default function Home() {
                               </div>
                             )}
                             {issue.recommendation && (
-                              <div className="rounded-lg border border-[#54e78b]/25 bg-[#54e78b]/[0.08] px-3 py-2.5 text-zinc-200">
+                              <div className="rounded-md border border-white/10 bg-[#08090d] p-3 text-zinc-200">
                                 <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#54e78b]">
-                                  Recommended Fix:{" "}
+                                  Fix // Recommendation:{" "}
                                 </span>
                                 <span>{issue.recommendation}</span>
                               </div>
@@ -1098,29 +1137,44 @@ export default function Home() {
         {job && job.status === "completed" && job.ai_report && (
           <section
             id="report"
-            className="animate-fade-up mt-8 overflow-hidden rounded-2xl border border-[#54e78b]/30 bg-gradient-to-br from-[#54e78b]/[0.07] via-[#0e0e11]/90 to-cyan-500/[0.06] p-5 shadow-[0_0_40px_rgba(84,231,139,0.08)] backdrop-blur-md sm:p-6"
+            className="animate-fade-up mt-8 overflow-hidden rounded-lg border border-white/10 bg-[#0c0e13]"
           >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#54e78b]/35 bg-[#54e78b]/15 text-[#54e78b]">
-                  <Sparkles className="h-5 w-5" />
+            <div className="border-b border-white/10 bg-[#08090d] px-4 py-2.5 sm:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-300">
+                  05 / AI REPORT · AWS STRANDS AGENTS // EXECUTIVE REPORT
+                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-md border border-white/10 bg-[#0c0e13] px-2 py-0.5 font-mono text-[11px] font-semibold ${scorePalette.text}`}
+                  >
+                    Score {job.summary.score}/100
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-cyan-200">
+                    <Cpu className="h-3 w-3" />
+                    strands-agents SDK
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6">
+              <div className="mb-4 flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#54e78b]/30 bg-[#54e78b]/10 text-[#54e78b]">
+                  <Sparkles className="h-4 w-4" />
                 </div>
                 <div>
                   <h2 className="font-display text-lg font-bold text-white">
-                    AWS Strands Agents — Executive Audit Report
+                    Prioritized Audit Synthesis
                   </h2>
                   <p className="font-mono text-[11px] text-zinc-400">
-                    Synthesized across enabled audit layers
+                    Action plan synthesized across enabled layers
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-1 font-mono text-[11px] font-medium text-cyan-200">
-                <Cpu className="h-3.5 w-3.5" />
-                strands-agents SDK
-              </span>
-            </div>
 
-            <ReportMarkdown content={job.ai_report} />
+              <ReportMarkdown content={job.ai_report} />
+            </div>
           </section>
         )}
 
@@ -1129,7 +1183,10 @@ export default function Home() {
           job.status === "completed" &&
           job.discovered_endpoints &&
           job.discovered_endpoints.length > 0 && (
-            <section className="glass-card animate-fade-up mt-6 rounded-2xl p-5">
+            <section className="glass-card animate-fade-up mt-6 rounded-lg p-5">
+              <div className="mb-2 font-mono text-[11px] font-medium uppercase tracking-widest text-zinc-400">
+                04 / ENDPOINTS
+              </div>
               <div className="mb-4 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Server className="h-4 w-4 text-cyan-400" />
@@ -1231,10 +1288,10 @@ export default function Home() {
           </section>
         )}
 
-        {/* Subtle footer note */}
-        <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-5 font-mono text-[11px] text-zinc-500">
+        {/* Compact footer with subtle vertical hairline pinstripe */}
+        <footer className="footer-pinstripe mt-12 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0c0e13] px-5 py-4 font-mono text-[11px] text-zinc-400">
           <span className="inline-flex items-center gap-1.5">
-            <Clock className="h-3.5 w-3.5" />
+            <Clock className="h-3.5 w-3.5 text-[#54e78b]" />
             BlindSpot · Team Cold Start (BGFFFT)
           </span>
           <span>Playwright · Pillow · FastAPI · Next.js · AWS Strands Agents</span>

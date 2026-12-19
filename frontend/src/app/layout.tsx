@@ -36,7 +36,7 @@ export default function RootLayout({
       lang="en"
       className={`dark scroll-smooth ${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen overflow-x-hidden bg-[#09090b] font-sans text-zinc-100 antialiased selection:bg-[#54e78b]/25 selection:text-[#54e78b]">
+      <body className="min-h-screen overflow-x-hidden bg-[#08090d] font-sans text-zinc-100 antialiased selection:bg-[#54e78b]/25 selection:text-[#54e78b]">
         {children}
       </body>
     </html>
