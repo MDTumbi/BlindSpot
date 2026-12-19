@@ -5,18 +5,20 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Coroutine
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from .agent import generate_ai_report
+from .auth import authenticate_user, create_user, get_user_by_token, revoke_token
 from .models import Issue, ScanJob, ScanRequest, ScanSummary
 from .pdf_report import render_pdf_bytes
 from .scanners.layer1_ui import run_layer1_scan
 from .scanners.layer2_flows import run_layer2_scan
 from .scanners.layer3_api import run_layer3_scan
-from .storage import SCREENSHOTS_DIR, get_job, init_db, list_jobs, save_job
+from .storage import SCREENSHOTS_DIR, get_job, get_job_owner, init_db, list_jobs, save_job
 
 app = FastAPI(title="BlindSpot API", version="0.1.0")
 
@@ -130,13 +132,74 @@ async def _execute_scan(job_id: str) -> None:
         save_job(job)
 
 
+class SignUpBody(BaseModel):
+    name: str
+    email: str
+    password: str
+
+
+class SignInBody(BaseModel):
+    email: str
+    password: str
+
+
+def _extract_bearer(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    parts = authorization.split(" ", 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer":
+        return parts[1].strip() or None
+    return None
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "blindspot-backend"}
 
 
+@app.post("/api/auth/signup")
+def signup(body: SignUpBody) -> dict[str, Any]:
+    if not body.name.strip() or not body.email.strip():
+        raise HTTPException(status_code=400, detail="Name and email are required.")
+    if len(body.password) < 6:
+        raise HTTPException(
+            status_code=400, detail="Password must be at least 6 characters."
+        )
+    try:
+        user, token = create_user(body.name, body.email, body.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"token": token, "user": user}
+
+
+@app.post("/api/auth/signin")
+def signin(body: SignInBody) -> dict[str, Any]:
+    res = authenticate_user(body.email, body.password)
+    if not res:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    user, token = res
+    return {"token": token, "user": user}
+
+
+@app.post("/api/auth/signout")
+def signout(authorization: str | None = Header(default=None)) -> dict[str, bool]:
+    revoke_token(_extract_bearer(authorization))
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    user = get_user_by_token(_extract_bearer(authorization))
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated.")
+    return {"user": user}
+
+
 @app.post("/api/scans", response_model=ScanJob)
-async def create_scan(req: ScanRequest) -> ScanJob:
+async def create_scan(
+    req: ScanRequest, authorization: str | None = Header(default=None)
+) -> ScanJob:
+    user = get_user_by_token(_extract_bearer(authorization))
     job_id = uuid.uuid4().hex[:10]
     job = ScanJob(
         job_id=job_id,
@@ -145,29 +208,46 @@ async def create_scan(req: ScanRequest) -> ScanJob:
         status="queued",
         progress_message="Queued for scan",
     )
-    save_job(job)
+    save_job(job, user_id=user["id"] if user else None)
     asyncio.create_task(_execute_scan(job_id))
     return job
 
 
 @app.get("/api/scans", response_model=list[ScanJob])
-def get_scans() -> list[ScanJob]:
-    return list_jobs(limit=20)
+def get_scans(authorization: str | None = Header(default=None)) -> list[ScanJob]:
+    user = get_user_by_token(_extract_bearer(authorization))
+    if not user:
+        return []
+    return list_jobs(user_id=user["id"], limit=20)
 
 
 @app.get("/api/scans/{job_id}", response_model=ScanJob)
-def get_scan(job_id: str) -> ScanJob:
+def get_scan(
+    job_id: str, authorization: str | None = Header(default=None)
+) -> ScanJob:
     job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Scan job not found")
+    owner = get_job_owner(job_id)
+    if owner:
+        user = get_user_by_token(_extract_bearer(authorization))
+        if not user or user["id"] != owner:
+            raise HTTPException(status_code=403, detail="Access denied")
     return job
 
 
 @app.get("/api/scans/{job_id}/report.pdf")
-async def download_scan_pdf(job_id: str) -> Response:
+async def download_scan_pdf(
+    job_id: str, authorization: str | None = Header(default=None)
+) -> Response:
     job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Scan job not found")
+    owner = get_job_owner(job_id)
+    if owner:
+        user = get_user_by_token(_extract_bearer(authorization))
+        if not user or user["id"] != owner:
+            raise HTTPException(status_code=403, detail="Access denied")
     if job.status != "completed":
         raise HTTPException(
             status_code=400, detail="PDF report is only available for completed scans"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, ReactNode } from "react";
+import Link from "next/link";
 import {
   Activity,
   AlertTriangle,
@@ -16,6 +17,7 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
+  LogOut,
   Monitor,
   Server,
   ShieldAlert,
@@ -23,10 +25,21 @@ import {
   Smartphone,
   Sparkles,
   Terminal,
+  User as UserIcon,
   X,
 } from "lucide-react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
+
+interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
+function getAuthHeaders(token: string | null): Record<string, string> {
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 interface Issue {
   id: string;
@@ -421,12 +434,14 @@ function RecentScansDrawer({
   scans,
   activeJobId,
   onSelect,
+  user,
 }: {
   open: boolean;
   onClose: () => void;
   scans: ScanJob[];
   activeJobId?: string;
   onSelect: (scan: ScanJob) => void;
+  user: AuthUser | null;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -477,7 +492,33 @@ function RecentScansDrawer({
         </div>
 
         <div className="hud-scroll flex-1 space-y-2.5 overflow-y-auto p-4">
-          {scans.length === 0 ? (
+          {!user ? (
+            <div className="rounded-lg border border-dashed border-white/15 bg-[#08090d] p-6 text-center">
+              <UserIcon className="mx-auto mb-2 h-6 w-6 text-zinc-500" />
+              <p className="text-sm font-medium text-white">
+                Sign in to view your scan history
+              </p>
+              <p className="mt-1 text-xs text-zinc-400">
+                Recent scans are strictly private to each account.
+              </p>
+              <div className="mt-4 flex justify-center gap-2">
+                <Link
+                  href="/signin"
+                  onClick={onClose}
+                  className="inline-flex h-9 items-center rounded-lg border border-white/15 bg-white/5 px-4 text-xs font-medium text-white hover:border-white/30"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/signup"
+                  onClick={onClose}
+                  className="inline-flex h-9 items-center rounded-lg bg-[#54e78b] px-4 text-xs font-bold text-[#05120a] hover:bg-[#6ef09f]"
+                >
+                  Sign Up
+                </Link>
+              </div>
+            </div>
+          ) : scans.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/15 p-8 text-center text-sm text-zinc-400">
               No scans yet. Run your first audit to populate history.
             </div>
@@ -558,12 +599,34 @@ export default function Home() {
   const [expandedIssueId, setExpandedIssueId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+
+  const signOut = async () => {
+    try {
+      if (token) {
+        await fetch(`${API_BASE}/api/auth/signout`, {
+          method: "POST",
+          headers: getAuthHeaders(token),
+        });
+      }
+    } catch {
+      // ignore network error on sign out
+    }
+    localStorage.removeItem("blindspot_token");
+    localStorage.removeItem("blindspot_user");
+    setToken(null);
+    setUser(null);
+    setRecentJobs([]);
+  };
 
   const downloadPdf = async () => {
     if (!job || downloadingPdf) return;
     setDownloadingPdf(true);
     try {
-      const res = await fetch(`${API_BASE}/api/scans/${job.job_id}/report.pdf`);
+      const res = await fetch(`${API_BASE}/api/scans/${job.job_id}/report.pdf`, {
+        headers: getAuthHeaders(token),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
@@ -594,9 +657,25 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/scans`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data: ScanJob[]) => setRecentJobs(data))
+    const savedToken = localStorage.getItem("blindspot_token");
+    if (!savedToken) return;
+    setToken(savedToken);
+    fetch(`${API_BASE}/api/auth/me`, { headers: getAuthHeaders(savedToken) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.user) {
+          setUser(data.user);
+          return fetch(`${API_BASE}/api/scans`, {
+            headers: getAuthHeaders(savedToken),
+          })
+            .then((sr) => (sr.ok ? sr.json() : []))
+            .then((scans: ScanJob[]) => setRecentJobs(scans));
+        }
+        localStorage.removeItem("blindspot_token");
+        localStorage.removeItem("blindspot_user");
+        setToken(null);
+        return null;
+      })
       .catch(() => {});
   }, []);
 
@@ -604,7 +683,9 @@ export default function Home() {
     if (!job || (job.status !== "queued" && job.status !== "running")) return;
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/scans/${job.job_id}`);
+        const res = await fetch(`${API_BASE}/api/scans/${job.job_id}`, {
+          headers: getAuthHeaders(token),
+        });
         if (res.ok) {
           const updated: ScanJob = await res.json();
           setJob(updated);
@@ -613,10 +694,12 @@ export default function Home() {
             if (updated.issues.length > 0) {
               setExpandedIssueId(updated.issues[0].id);
             }
-            setRecentJobs((prev) => [
-              updated,
-              ...prev.filter((p) => p.job_id !== updated.job_id),
-            ]);
+            if (user) {
+              setRecentJobs((prev) => [
+                updated,
+                ...prev.filter((p) => p.job_id !== updated.job_id),
+              ]);
+            }
           }
         }
       } catch {
@@ -624,7 +707,7 @@ export default function Home() {
       }
     }, 1200);
     return () => clearInterval(timer);
-  }, [job]);
+  }, [job, token, user]);
 
   const startScan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -635,7 +718,7 @@ export default function Home() {
       const normalized = url.startsWith("http") ? url : `https://${url}`;
       const res = await fetch(`${API_BASE}/api/scans`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
         body: JSON.stringify({ url: normalized, layers }),
       });
       if (!res.ok) {
@@ -716,24 +799,57 @@ export default function Home() {
               ))}
           </nav>
 
-          <div className="flex items-center gap-2.5">
-            <span className="hidden items-center gap-1.5 rounded-full border border-cyan-500/25 bg-cyan-500/10 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-cyan-300 lg:inline-flex">
-              <Cpu className="h-3 w-3" />
-              Strands Agents
-            </span>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/[0.05] px-3.5 text-xs font-medium text-white transition hover:border-[#54e78b]/40 hover:bg-white/[0.09]"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/[0.05] px-3 text-xs font-medium text-white transition hover:border-[#54e78b]/40 hover:bg-white/[0.09] sm:px-3.5"
             >
               <History className="h-3.5 w-3.5 text-[#54e78b]" />
-              <span>Recent Scans</span>
-              {recentJobs.length > 0 && (
+              <span className="hidden sm:inline">Recent Scans</span>
+              {user && recentJobs.length > 0 && (
                 <span className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
                   {recentJobs.length}
                 </span>
               )}
             </button>
+
+            {user ? (
+              <div className="flex items-center gap-2">
+                <span
+                  title={user.email}
+                  className="hidden h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-[#0c0e13] px-3 text-xs font-medium text-zinc-200 sm:inline-flex"
+                >
+                  <UserIcon className="h-3.5 w-3.5 text-cyan-400" />
+                  <span className="max-w-[120px] truncate">{user.name}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={signOut}
+                  title="Sign out"
+                  aria-label="Sign out"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-3 text-xs font-medium text-zinc-300 transition hover:border-red-500/40 hover:text-red-300"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">Sign Out</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/signin"
+                  className="inline-flex h-9 items-center rounded-lg border border-white/15 bg-white/[0.05] px-3 text-xs font-medium text-white transition hover:border-white/30"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/signup"
+                  className="hidden h-9 items-center rounded-lg bg-[#54e78b] px-3.5 text-xs font-bold text-[#05120a] transition hover:bg-[#6ef09f] sm:inline-flex"
+                >
+                  Sign Up
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -1516,6 +1632,7 @@ export default function Home() {
         scans={recentJobs}
         activeJobId={job?.job_id}
         onSelect={selectJob}
+        user={user}
       />
     </div>
   );
