@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+import threading
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Coroutine
@@ -22,6 +23,7 @@ from .auth import (
     revoke_token,
     upsert_oauth_user,
 )
+from .email_service import send_auth_email
 from .models import Issue, ScanJob, ScanRequest, ScanSummary
 from .pdf_report import render_pdf_bytes
 from .scanners.layer1_ui import run_layer1_scan
@@ -178,6 +180,11 @@ def signup(body: SignUpBody) -> dict[str, Any]:
         user, token = create_user(body.name, body.email, body.password)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+    threading.Thread(
+        target=send_auth_email,
+        args=(user["email"], user["name"], "signup", "Email & Password"),
+        daemon=True,
+    ).start()
     return {"token": token, "user": user}
 
 
@@ -189,6 +196,11 @@ def signin(body: SignInBody) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=str(exc))
+    threading.Thread(
+        target=send_auth_email,
+        args=(user["email"], user["name"], "signin", "Email & Password"),
+        daemon=True,
+    ).start()
     return {"token": token, "user": user}
 
 
