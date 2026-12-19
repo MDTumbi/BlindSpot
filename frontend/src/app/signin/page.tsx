@@ -3,36 +3,67 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Eye, Loader2, LogIn } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, Loader2, LogIn } from "lucide-react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
+
+function GoogleIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M12 10.2v3.9h5.5c-.2 1.2-1.5 3.6-5.5 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.1 14.6 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-1.7H12z"
+      />
+    </svg>
+  );
+}
+
+function AppleIcon() {
+  return (
+    <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+    </svg>
+  );
+}
 
 export default function SignInPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [oauthNotice, setOauthNotice] = useState<string | null>(null);
+
+  const handleOAuthClick = (provider: string) => {
+    setError(null);
+    setOauthNotice(
+      `${provider} sign-in requires OAuth client credentials to be configured. Please sign in with your email and password for now.`
+    );
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setOauthNotice(null);
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/api/auth/signin`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || "Sign in failed.");
+        throw new Error(data.detail || "Unable to sign in. Please try again.");
       }
       localStorage.setItem("blindspot_token", data.token);
       localStorage.setItem("blindspot_user", JSON.stringify(data.user));
       router.push("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign in failed.");
+      setError(
+        err instanceof Error ? err.message : "Unable to sign in. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -41,7 +72,7 @@ export default function SignInPage() {
   return (
     <div className="mesh-bg flex min-h-screen items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
-        <div className="mb-8 flex flex-col items-center text-center">
+        <div className="mb-7 flex flex-col items-center text-center">
           <Link href="/" className="mb-4 flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#54e78b]/35 bg-[#54e78b]/10 text-[#54e78b]">
               <Eye className="h-5 w-5" />
@@ -57,22 +88,57 @@ export default function SignInPage() {
             Welcome back
           </h1>
           <p className="mt-1.5 text-sm text-zinc-400">
-            Sign in to view your private scan history and reports.
+            Sign in to access your private scan history and PDF reports.
           </p>
         </div>
 
         <div className="glass-card rounded-lg p-6">
+          {/* OAuth Providers */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleOAuthClick("Google")}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#08090d] px-3 text-xs font-medium text-zinc-100 transition hover:border-white/30 hover:bg-white/[0.04]"
+            >
+              <GoogleIcon />
+              Google
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOAuthClick("Apple")}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#08090d] px-3 text-xs font-medium text-zinc-100 transition hover:border-white/30 hover:bg-white/[0.04]"
+            >
+              <AppleIcon />
+              Apple
+            </button>
+          </div>
+
+          {oauthNotice && (
+            <div className="mt-3 rounded-lg border border-cyan-500/25 bg-cyan-500/[0.07] px-3 py-2 text-xs text-cyan-200">
+              {oauthNotice}
+            </div>
+          )}
+
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-white/10" />
+            <span className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+              or continue with email
+            </span>
+            <div className="h-px flex-1 bg-white/10" />
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label
                 htmlFor="email"
                 className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
               >
-                Email
+                Email Address
               </label>
               <input
                 id="email"
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -88,15 +154,30 @@ export default function SignInPage() {
               >
                 Password
               </label>
-              <input
-                id="password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] px-3.5 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
-              />
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] pl-3.5 pr-11 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {error && (
@@ -126,7 +207,7 @@ export default function SignInPage() {
               href="/signup"
               className="font-medium text-[#54e78b] hover:underline"
             >
-              Create one
+              Create an account
             </Link>
           </p>
         </div>

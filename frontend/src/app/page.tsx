@@ -1336,10 +1336,10 @@ export default function Home() {
                 </div>
 
                 {/* Pill Filter Buttons */}
-                <div className="flex flex-col gap-1.5 text-[11px]">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-col gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.08] pb-2">
                     {[
-                      { value: "all", label: "All Layers" },
+                      { value: "all", label: "All" },
                       { value: "1", label: "L1" },
                       { value: "2", label: "L2" },
                       { value: "3", label: "L3" },
