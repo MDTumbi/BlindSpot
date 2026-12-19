@@ -1,17 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, ReactNode } from "react";
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  Clock,
+  Cpu,
   Eye,
+  FileText,
   Globe,
+  History,
+  Image as ImageIcon,
   Layers,
   Loader2,
   Monitor,
+  Server,
+  ShieldAlert,
   ShieldCheck,
   Smartphone,
+  Sparkles,
+  Terminal,
+  X,
 } from "lucide-react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
@@ -62,12 +73,409 @@ interface ScanJob {
   ai_report?: string;
 }
 
-const SEVERITY_STYLES: Record<string, string> = {
-  critical: "bg-red-500/15 text-red-400 border-red-500/30",
-  high: "bg-orange-500/15 text-orange-400 border-orange-500/30",
-  medium: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  low: "bg-blue-500/15 text-blue-400 border-blue-500/30",
+const SEVERITY_STYLES: Record<
+  string,
+  { badge: string; border: string; dot: string }
+> = {
+  critical: {
+    badge: "bg-red-500/15 text-red-300 border-red-500/35",
+    border: "border-red-500/25 hover:border-red-400/50",
+    dot: "bg-red-400",
+  },
+  high: {
+    badge: "bg-orange-500/15 text-orange-300 border-orange-500/35",
+    border: "border-orange-500/25 hover:border-orange-400/50",
+    dot: "bg-orange-400",
+  },
+  medium: {
+    badge: "bg-amber-500/15 text-amber-300 border-amber-500/35",
+    border: "border-amber-500/20 hover:border-amber-400/45",
+    dot: "bg-amber-400",
+  },
+  low: {
+    badge: "bg-cyan-500/15 text-cyan-300 border-cyan-500/35",
+    border: "border-cyan-500/20 hover:border-cyan-400/45",
+    dot: "bg-cyan-400",
+  },
 };
+
+const METHOD_STYLES: Record<string, string> = {
+  GET: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
+  POST: "bg-mint/15 text-mint border-mint/30",
+  PUT: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  PATCH: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  DELETE: "bg-red-500/15 text-red-300 border-red-500/30",
+};
+
+const PIPELINE_STAGES = [
+  { id: 1, key: "layer 1", label: "Layer 1: UI & A11y", desc: "Playwright + Pillow" },
+  { id: 2, key: "layer 2", label: "Layer 2: Flows & Network", desc: "JS · CORS · 4xx/5xx" },
+  { id: 3, key: "layer 3", label: "Layer 3: API & Security", desc: "Headers · Edge cases" },
+  { id: 4, key: "strands", label: "AWS Strands Agent", desc: "Executive report" },
+];
+
+function getActiveStageIndex(job: ScanJob): number {
+  const msg = (job.progress_message || "").toLowerCase();
+  if (job.status === "completed") return 4;
+  if (msg.includes("strands") || msg.includes("report")) return 3;
+  if (msg.includes("layer 3")) return 2;
+  if (msg.includes("layer 2")) return 1;
+  return 0;
+}
+
+function getScorePalette(score: number) {
+  if (score >= 80) {
+    return { stroke: "#54e78b", text: "text-[#54e78b]", glow: "rgba(84,231,139,0.28)", label: "Healthy" };
+  }
+  if (score >= 50) {
+    return { stroke: "#f59e0b", text: "text-amber-400", glow: "rgba(245,158,11,0.25)", label: "Needs Work" };
+  }
+  return { stroke: "#ef4444", text: "text-red-400", glow: "rgba(239,68,68,0.28)", label: "Critical Risk" };
+}
+
+function HealthScoreGauge({ score }: { score: number }) {
+  const [displayScore, setDisplayScore] = useState(0);
+  const clamped = Math.max(0, Math.min(100, score));
+  const palette = getScorePalette(clamped);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setDisplayScore(clamped));
+    return () => cancelAnimationFrame(id);
+  }, [clamped]);
+
+  const radius = 50;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (displayScore / 100) * circumference;
+
+  return (
+    <div className="relative flex h-32 w-32 shrink-0 items-center justify-center">
+      <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120" aria-label={`Health score ${clamped} out of 100`}>
+        <circle
+          cx="60"
+          cy="60"
+          r={radius}
+          fill="none"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth="9"
+        />
+        <circle
+          cx="60"
+          cy="60"
+          r={radius}
+          fill="none"
+          stroke={palette.stroke}
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          style={{
+            transition: "stroke-dashoffset 850ms cubic-bezier(0.22, 1, 0.36, 1), stroke 400ms ease",
+            filter: `drop-shadow(0 0 8px ${palette.glow})`,
+          }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className={`font-display text-3xl font-bold leading-none ${palette.text}`}>
+          {clamped}
+        </span>
+        <span className="mt-1 font-mono text-[10px] uppercase tracking-widest text-zinc-400">
+          / 100
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function ScanPipelineTerminal({ job }: { job: ScanJob }) {
+  const activeIdx = getActiveStageIndex(job);
+
+  return (
+    <div className="glass-card animate-fade-up overflow-hidden rounded-2xl border border-cyan-500/25 shadow-[0_0_40px_rgba(34,211,238,0.08)]">
+      {/* Terminal Chrome */}
+      <div className="flex items-center justify-between border-b border-white/10 bg-[#0b0d10]/90 px-4 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-red-500/80" />
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#54e78b]/80" />
+          <span className="ml-2 flex items-center gap-1.5 font-mono text-xs text-zinc-400">
+            <Terminal className="h-3.5 w-3.5 text-cyan-400" />
+            blindspot-runner — job:{job.job_id}
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-cyan-300">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400" />
+          {job.status}
+        </span>
+      </div>
+
+      {/* Stage Grid */}
+      <div className="p-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {PIPELINE_STAGES.map((stage, idx) => {
+            const isLayerEnabled =
+              stage.id === 4 || job.layers.includes(stage.id);
+            const isDone = idx < activeIdx && isLayerEnabled;
+            const isActive = idx === activeIdx && isLayerEnabled;
+            const isSkipped = !isLayerEnabled;
+
+            return (
+              <div
+                key={stage.id}
+                className={`rounded-xl border p-3.5 transition ${
+                  isActive
+                    ? "border-cyan-400/50 bg-cyan-500/10 shadow-[0_0_20px_rgba(34,211,238,0.12)]"
+                    : isDone
+                    ? "border-[#54e78b]/35 bg-[#54e78b]/10"
+                    : isSkipped
+                    ? "border-white/5 bg-white/[0.01] opacity-45"
+                    : "border-white/10 bg-white/[0.02]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                    Stage {idx + 1}/4
+                  </span>
+                  {isActive ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                  ) : isDone ? (
+                    <CheckCircle2 className="h-4 w-4 text-[#54e78b]" />
+                  ) : (
+                    <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                  )}
+                </div>
+                <div className="mt-2 font-display text-sm font-semibold text-white">
+                  {stage.label}
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                  {isSkipped ? "Skipped" : stage.desc}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Live Log Line */}
+        <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#09090b]/90 px-4 py-3 font-mono text-xs text-zinc-300">
+          <span className="text-[#54e78b]">$</span>
+          <span className="truncate">{job.progress_message}</span>
+          <span className="ml-auto hidden shrink-0 text-zinc-500 sm:inline">
+            target={job.url}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={idx} className="font-semibold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={idx}
+          className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[12px] text-cyan-300"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+function ReportMarkdown({ content }: { content: string }) {
+  const lines = content.split(/\r?\n/);
+  return (
+    <div className="space-y-2 text-sm leading-relaxed text-zinc-300">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} className="h-1" />;
+
+        if (line.startsWith("## ")) {
+          return (
+            <h3
+              key={idx}
+              className="pt-1 font-display text-lg font-bold tracking-tight text-white"
+            >
+              {renderInlineMarkdown(line.slice(3))}
+            </h3>
+          );
+        }
+        if (line.startsWith("### ")) {
+          return (
+            <h4
+              key={idx}
+              className="pt-3 font-display text-sm font-semibold uppercase tracking-wider text-[#54e78b]"
+            >
+              {renderInlineMarkdown(line.slice(4))}
+            </h4>
+          );
+        }
+        if (line.startsWith("> ")) {
+          return (
+            <blockquote
+              key={idx}
+              className="mt-3 rounded-xl border border-cyan-500/25 bg-cyan-500/[0.06] px-4 py-3 text-xs leading-relaxed text-zinc-300"
+            >
+              {renderInlineMarkdown(line.slice(2))}
+            </blockquote>
+          );
+        }
+        if (line.startsWith("- ") || line.startsWith("* ")) {
+          return (
+            <div key={idx} className="flex items-start gap-2.5 pl-1">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#54e78b]" />
+              <span>{renderInlineMarkdown(line.slice(2))}</span>
+            </div>
+          );
+        }
+        const numMatch = line.match(/^(\d+)\.\s+(.*)$/);
+        if (numMatch) {
+          return (
+            <div
+              key={idx}
+              className="flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5"
+            >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#54e78b]/15 font-mono text-[11px] font-semibold text-[#54e78b]">
+                {numMatch[1]}
+              </span>
+              <span className="min-w-0 flex-1">
+                {renderInlineMarkdown(numMatch[2])}
+              </span>
+            </div>
+          );
+        }
+        return <p key={idx}>{renderInlineMarkdown(line)}</p>;
+      })}
+    </div>
+  );
+}
+
+function RecentScansDrawer({
+  open,
+  onClose,
+  scans,
+  activeJobId,
+  onSelect,
+}: {
+  open: boolean;
+  onClose: () => void;
+  scans: ScanJob[];
+  activeJobId?: string;
+  onSelect: (scan: ScanJob) => void;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Recent Scans">
+      {/* Backdrop */}
+      <button
+        type="button"
+        aria-label="Close recent scans drawer"
+        onClick={onClose}
+        className="fixed inset-0 bg-black/65 backdrop-blur-sm transition-opacity"
+      />
+
+      {/* Drawer Panel */}
+      <aside className="animate-slide-in-right relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#0e0e11]/95 shadow-2xl backdrop-blur-xl">
+        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <History className="h-4 w-4 text-cyan-400" />
+            <h2 className="font-display text-base font-semibold text-white">
+              Recent Scans
+            </h2>
+            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+              {scans.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close drawer"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-300 transition hover:border-white/25 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="hud-scroll flex-1 space-y-2.5 overflow-y-auto p-4">
+          {scans.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/15 p-8 text-center text-sm text-zinc-400">
+              No scans yet. Run your first audit to populate history.
+            </div>
+          ) : (
+            scans.map((item) => {
+              const isSelected = item.job_id === activeJobId;
+              const palette = getScorePalette(item.summary.score);
+              return (
+                <button
+                  key={item.job_id}
+                  type="button"
+                  onClick={() => {
+                    onSelect(item);
+                    onClose();
+                  }}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition ${
+                    isSelected
+                      ? "border-[#54e78b]/50 bg-[#54e78b]/10"
+                      : "border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.06]"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-mono text-xs font-medium text-white">
+                      {item.url}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${
+                          item.status === "completed"
+                            ? "border-[#54e78b]/30 bg-[#54e78b]/10 text-[#54e78b]"
+                            : item.status === "failed"
+                            ? "border-red-500/30 bg-red-500/10 text-red-300"
+                            : "border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
+                        }`}
+                      >
+                        {item.status}
+                      </span>
+                      <span>{item.summary.total_issues} issues</span>
+                    </div>
+                  </div>
+                  <div
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#09090b] font-display text-base font-bold ${palette.text}`}
+                  >
+                    {item.summary.score}
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
 
 export default function Home() {
   const [url, setUrl] = useState("https://example.com");
@@ -80,11 +488,19 @@ export default function Home() {
   const [showAnnotated, setShowAnnotated] = useState(true);
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [layerFilter, setLayerFilter] = useState<string>("all");
+  const [expandedIssueId, setExpandedIssueId] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const selectJob = useCallback((selected: ScanJob) => {
+    setJob(selected);
+    setViewportTab("desktop");
+    setExpandedIssueId(selected.issues[0]?.id ?? null);
+  }, []);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/scans`)
       .then((r) => (r.ok ? r.json() : []))
-      .then((data) => setRecentJobs(data))
+      .then((data: ScanJob[]) => setRecentJobs(data))
       .catch(() => {});
   }, []);
 
@@ -98,6 +514,9 @@ export default function Home() {
           setJob(updated);
           if (updated.status === "completed" || updated.status === "failed") {
             setLoading(false);
+            if (updated.issues.length > 0) {
+              setExpandedIssueId(updated.issues[0].id);
+            }
             setRecentJobs((prev) => [
               updated,
               ...prev.filter((p) => p.job_id !== updated.job_id),
@@ -115,6 +534,7 @@ export default function Home() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+    setExpandedIssueId(null);
     try {
       const normalized = url.startsWith("http") ? url : `https://${url}`;
       const res = await fetch(`${API_BASE}/api/scans`, {
@@ -128,6 +548,7 @@ export default function Home() {
       }
       const created: ScanJob = await res.json();
       setJob(created);
+      setViewportTab("desktop");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start scan");
       setLoading(false);
@@ -156,410 +577,700 @@ export default function Home() {
     return sevOk && layerOk;
   });
 
-  return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Header */}
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/40">
-            <Eye className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">
-              BlindSpot
-            </h1>
-            <p className="text-sm text-zinc-400">
-              3-Layer End-to-End Website Auditor · Playwright + AWS Strands Agents
-            </p>
-          </div>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Team Cold Start · Winter Hacks
-        </span>
-      </header>
+  const isRunning = job?.status === "queued" || job?.status === "running";
+  const scorePalette = job ? getScorePalette(job.summary.score) : getScorePalette(100);
 
-      {/* Scan Form */}
-      <section className="mb-8 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 shadow-xl">
-        <form onSubmit={startScan} className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Globe className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-zinc-500" />
-              <input
-                type="text"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://your-site.com"
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 py-3 pl-11 pr-4 text-sm text-white placeholder-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                required
-              />
+  return (
+    <div className="mesh-bg relative min-h-screen overflow-x-hidden">
+      <div className="scanline-overlay" aria-hidden="true" />
+
+      {/* Sticky Top Header */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09090b]/80 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <a href="#audit" className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#54e78b]/35 bg-[#54e78b]/10 text-[#54e78b] shadow-[0_0_16px_rgba(84,231,139,0.2)]">
+              <Eye className="h-5 w-5" />
             </div>
+            <div className="leading-tight">
+              <span className="font-display text-lg font-bold tracking-tight text-white">
+                BlindSpot
+              </span>
+              <span className="hidden text-[11px] font-mono text-zinc-400 sm:block">
+                Team Cold Start
+              </span>
+            </div>
+          </a>
+
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Primary sections">
+            {[
+              { href: "#audit", label: "Audit" },
+              { href: "#evidence", label: "Evidence" },
+              { href: "#issues", label: "Issues" },
+              { href: "#report", label: "Report" },
+            ].map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-2.5">
+            <span className="hidden items-center gap-1.5 rounded-full border border-cyan-500/25 bg-cyan-500/10 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-cyan-300 lg:inline-flex">
+              <Cpu className="h-3 w-3" />
+              Strands Agents
+            </span>
             <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-white transition hover:border-[#54e78b]/40 hover:bg-white/[0.09]"
             >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Scanning...
-                </>
-              ) : (
-                <>
-                  <Activity className="h-4 w-4" />
-                  Run Audit
-                </>
+              <History className="h-3.5 w-3.5 text-[#54e78b]" />
+              <span>Recent Scans</span>
+              {recentJobs.length > 0 && (
+                <span className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
+                  {recentJobs.length}
+                </span>
               )}
             </button>
           </div>
+        </div>
+      </header>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="flex items-center gap-1.5 text-zinc-400">
-              <Layers className="h-3.5 w-3.5" /> Audit Layers:
-            </span>
-            {[
-              { id: 1, label: "Layer 1: UI & Accessibility", ready: true },
-              { id: 2, label: "Layer 2: Interactive Flows", ready: true },
-              { id: 3, label: "Layer 3: API & Security", ready: true },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                disabled={!item.ready}
-                onClick={() => toggleLayer(item.id)}
-                className={`rounded-lg border px-3 py-1.5 font-medium transition ${
-                  layers.includes(item.id)
-                    ? "border-indigo-500/60 bg-indigo-500/20 text-indigo-300"
-                    : "border-zinc-800 bg-zinc-950 text-zinc-500"
-                } ${!item.ready ? "cursor-not-allowed opacity-50" : "hover:border-zinc-600"}`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </form>
-
-        {error && (
-          <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
-            {error}
-          </div>
-        )}
-      </section>
-
-      {/* Active Scan Results */}
-      {job && (
-        <section className="space-y-6">
-          {/* Status & Score Row */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 sm:col-span-2">
-              <div className="text-xs uppercase tracking-wider text-zinc-400">
-                Target & Status
-              </div>
-              <div className="mt-1 truncate text-base font-semibold text-white">
-                {job.url}
-              </div>
-              <div className="mt-2 flex items-center gap-2 text-xs text-zinc-400">
-                {job.status === "running" || job.status === "queued" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
-                ) : job.status === "completed" ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                ) : (
-                  <AlertTriangle className="h-3.5 w-3.5 text-red-400" />
-                )}
-                <span>{job.progress_message}</span>
-              </div>
+      {/* Main Content */}
+      <main className="relative z-10 mx-auto max-w-7xl px-4 pb-24 pt-8 sm:px-6 md:pb-14 lg:px-8">
+        {/* Hero & URL Audit Bar */}
+        <section id="audit" className="mb-8">
+          <div className="mb-6 max-w-3xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#54e78b]/25 bg-[#54e78b]/10 px-3 py-1 font-mono text-[11px] font-medium text-[#54e78b]">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Winter Hacks · WeMakeDevs × AWS Builder Center
             </div>
-
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-              <div className="text-xs uppercase tracking-wider text-zinc-400">
-                Health Score
-              </div>
-              <div
-                className={`mt-1 text-3xl font-bold ${
-                  job.summary.score >= 80
-                    ? "text-emerald-400"
-                    : job.summary.score >= 50
-                    ? "text-amber-400"
-                    : "text-red-400"
-                }`}
-              >
-                {job.summary.score}
-                <span className="text-sm font-normal text-zinc-500">/100</span>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-              <div className="text-xs uppercase tracking-wider text-zinc-400">
-                Total Issues
-              </div>
-              <div className="mt-1 text-3xl font-bold text-white">
-                {job.summary.total_issues}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-              <div className="text-xs uppercase tracking-wider text-zinc-400">
-                Critical / High
-              </div>
-              <div className="mt-1 text-3xl font-bold text-orange-400">
-                {job.summary.critical + job.summary.high}
-              </div>
-            </div>
+            <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
+              Audit every layer from a{" "}
+              <span className="bg-gradient-to-r from-[#54e78b] to-cyan-300 bg-clip-text text-transparent">
+                single URL.
+              </span>
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-zinc-400 sm:text-base">
+              Automated UI &amp; accessibility checks, interactive flow crash detection,
+              safe API security probing, and prioritized fix plans synthesized by{" "}
+              <span className="font-medium text-zinc-200">AWS Strands Agents</span>.
+            </p>
           </div>
 
-          {/* Annotated Screenshots + Issues Split */}
-          {job.status === "completed" && (
-            <div className="grid gap-6 lg:grid-cols-12">
-              {/* Screenshot Panel */}
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 lg:col-span-6">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex gap-2">
+          <div className="glass-card rounded-2xl p-4 shadow-2xl sm:p-5">
+            <form onSubmit={startScan} className="space-y-4">
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <div className="relative flex-1">
+                  <Globe className="pointer-events-none absolute left-4 top-3.5 h-5 w-5 text-zinc-400" />
+                  <input
+                    type="text"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder="https://your-site.com"
+                    aria-label="Target website URL"
+                    className="w-full rounded-xl border border-white/15 bg-[#09090b]/90 py-3 pl-12 pr-4 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/70 focus:outline-none focus:ring-2 focus:ring-[#54e78b]/20"
+                    required
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#54e78b] px-6 py-3 font-display text-sm font-bold text-[#05120a] shadow-[0_0_24px_rgba(84,231,139,0.32)] transition hover:bg-[#6ef09f] hover:shadow-[0_0_32px_rgba(84,231,139,0.45)] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Auditing...
+                    </>
+                  ) : (
+                    <>
+                      <Activity className="h-4 w-4" />
+                      Run Audit
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="mr-1 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                  <Layers className="h-3.5 w-3.5 text-cyan-400" /> Layers
+                </span>
+                {[
+                  { id: 1, label: "L1 · UI & Accessibility" },
+                  { id: 2, label: "L2 · Interactive Flows" },
+                  { id: 3, label: "L3 · API & Security" },
+                ].map((item) => {
+                  const active = layers.includes(item.id);
+                  return (
                     <button
-                      onClick={() => setViewportTab("desktop")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                        viewportTab === "desktop"
-                          ? "bg-indigo-600 text-white"
-                          : "bg-zinc-800 text-zinc-300"
+                      key={item.id}
+                      type="button"
+                      onClick={() => toggleLayer(item.id)}
+                      aria-pressed={active}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition ${
+                        active
+                          ? "border-cyan-400/50 bg-cyan-500/15 text-cyan-200"
+                          : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
                       }`}
                     >
-                      <Monitor className="h-3.5 w-3.5" /> Desktop
-                    </button>
-                    <button
-                      onClick={() => setViewportTab("mobile")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                        viewportTab === "mobile"
-                          ? "bg-indigo-600 text-white"
-                          : "bg-zinc-800 text-zinc-300"
-                      }`}
-                    >
-                      <Smartphone className="h-3.5 w-3.5" /> Mobile
-                    </button>
-                    {job?.screenshots?.layer2_flow && (
-                      <button
-                        onClick={() => setViewportTab("flow")}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                          viewportTab === "flow"
-                            ? "bg-indigo-600 text-white"
-                            : "bg-zinc-800 text-zinc-300"
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          active ? "bg-[#54e78b]" : "bg-zinc-600"
                         }`}
-                      >
-                        <Activity className="h-3.5 w-3.5" /> Flow
-                      </button>
-                    )}
+                      />
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </form>
+
+            {error && (
+              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-sm text-red-200">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                <span className="break-words">{error}</span>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Live Scan Pipeline Terminal */}
+        {job && isRunning && (
+          <section className="mb-8">
+            <ScanPipelineTerminal job={job} />
+          </section>
+        )}
+
+        {/* Active Job Failure Banner */}
+        {job && job.status === "failed" && (
+          <section className="mb-8 rounded-2xl border border-red-500/35 bg-red-950/30 p-5 backdrop-blur-md">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+              <div className="min-w-0">
+                <h2 className="font-display text-base font-semibold text-red-200">
+                  Audit failed for <span className="font-mono">{job.url}</span>
+                </h2>
+                <p className="mt-1 break-words font-mono text-xs text-red-300/90">
+                  {job.progress_message}
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Animated Health Score & Bento Summary */}
+        {job && job.status === "completed" && (
+          <section className="animate-fade-up mb-8 grid gap-4 lg:grid-cols-12">
+            {/* Health Score Gauge Card */}
+            <div className="glass-card flex flex-col items-center gap-5 rounded-2xl p-6 sm:flex-row lg:col-span-5">
+              <HealthScoreGauge score={job.summary.score} />
+              <div className="min-w-0 flex-1 text-center sm:text-left">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-300">
+                  <CheckCircle2 className="h-3 w-3 text-[#54e78b]" />
+                  Audit Complete
+                </div>
+                <h2 className="mt-2 font-display text-xl font-bold text-white">
+                  {scorePalette.label}
+                </h2>
+                <p className="mt-1 truncate font-mono text-xs text-zinc-400" title={job.url}>
+                  {job.url}
+                </p>
+                <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
+                  {[
+                    { key: "1", label: "L1" },
+                    { key: "2", label: "L2" },
+                    { key: "3", label: "L3" },
+                  ].map((l) => (
+                    <span
+                      key={l.key}
+                      className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] text-zinc-300"
+                    >
+                      <span className="text-cyan-300">{l.label}:</span>{" "}
+                      <span className="font-semibold text-white">
+                        {job.summary.layer_counts[l.key] ?? 0}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Severity Bento Grid */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-7">
+              {[
+                {
+                  label: "Critical",
+                  value: job.summary.critical,
+                  color: "text-red-400",
+                  ring: "hover:border-red-500/40",
+                  bar: "bg-red-400",
+                },
+                {
+                  label: "High",
+                  value: job.summary.high,
+                  color: "text-orange-400",
+                  ring: "hover:border-orange-500/40",
+                  bar: "bg-orange-400",
+                },
+                {
+                  label: "Medium",
+                  value: job.summary.medium,
+                  color: "text-amber-400",
+                  ring: "hover:border-amber-500/40",
+                  bar: "bg-amber-400",
+                },
+                {
+                  label: "Low",
+                  value: job.summary.low,
+                  color: "text-cyan-300",
+                  ring: "hover:border-cyan-400/40",
+                  bar: "bg-cyan-400",
+                },
+              ].map((stat) => (
+                <button
+                  key={stat.label}
+                  type="button"
+                  onClick={() => {
+                    setSeverityFilter(stat.label.toLowerCase());
+                    document
+                      .getElementById("issues")
+                      ?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className={`glass-card flex flex-col justify-between rounded-2xl p-4 text-left transition ${stat.ring}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                      {stat.label}
+                    </span>
+                    <span className={`h-2 w-2 rounded-full ${stat.bar}`} />
                   </div>
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
-                    <input
-                      type="checkbox"
-                      checked={showAnnotated}
-                      onChange={(e) => setShowAnnotated(e.target.checked)}
-                      className="rounded border-zinc-600 bg-zinc-900"
-                    />
-                    Show Issue Boxes
-                  </label>
+                  <div className={`mt-3 font-display text-3xl font-bold ${stat.color}`}>
+                    {stat.value}
+                  </div>
+                  <span className="mt-1 text-[11px] text-zinc-500">
+                    Click to filter
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Evidence Screenshot Viewer & Issues Split */}
+        {job && job.status === "completed" && (
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Evidence Screenshot Viewer */}
+            <section
+              id="evidence"
+              className="glass-card animate-fade-up rounded-2xl p-4 sm:p-5 lg:col-span-6"
+            >
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#09090b]/80 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewportTab("desktop")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      viewportTab === "desktop"
+                        ? "bg-white/10 text-white shadow-sm"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <Monitor className="h-3.5 w-3.5" /> Desktop
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewportTab("mobile")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      viewportTab === "mobile"
+                        ? "bg-white/10 text-white shadow-sm"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <Smartphone className="h-3.5 w-3.5" /> Mobile
+                  </button>
+                  {job.screenshots?.layer2_flow && (
+                    <button
+                      type="button"
+                      onClick={() => setViewportTab("flow")}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                        viewportTab === "flow"
+                          ? "bg-white/10 text-white shadow-sm"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      <Activity className="h-3.5 w-3.5" /> Flow
+                    </button>
+                  )}
+                </div>
+
+                {viewportTab !== "flow" && (
+                  <div className="inline-flex rounded-xl border border-white/10 bg-[#09090b]/80 p-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setShowAnnotated(true)}
+                      className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                        showAnnotated
+                          ? "bg-[#54e78b]/20 text-[#54e78b]"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      Annotated (Pillow)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAnnotated(false)}
+                      className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                        !showAnnotated
+                          ? "bg-white/10 text-white"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      Raw
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Browser Chrome Frame */}
+              <div className="overflow-hidden rounded-xl border border-white/10 bg-[#09090b]">
+                <div className="flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-3 py-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-red-500/75" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400/75" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#54e78b]/75" />
+                  <div className="ml-2 min-w-0 flex-1 truncate rounded-md border border-white/10 bg-[#09090b] px-2.5 py-0.5 font-mono text-[11px] text-zinc-400">
+                    {job.url}
+                  </div>
                 </div>
 
                 {activeScreenshot ? (
-                  <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+                  <div className="flex items-center justify-center bg-[#060608] p-2">
                     <img
                       src={`${API_BASE}${activeScreenshot}`}
-                      alt={`${viewportTab} screenshot`}
-                      className="mx-auto max-h-[540px] w-auto object-contain"
+                      alt={`${viewportTab} ${showAnnotated ? "annotated" : "raw"} screenshot`}
+                      className="max-h-[520px] w-auto rounded-lg object-contain"
                     />
                   </div>
                 ) : (
-                  <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-zinc-800 text-sm text-zinc-500">
-                    No screenshot captured
+                  <div className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-zinc-500">
+                    <ImageIcon className="h-6 w-6 opacity-50" />
+                    <span>No screenshot captured for this view</span>
                   </div>
                 )}
               </div>
+            </section>
 
-              {/* Issues List */}
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 lg:col-span-6">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold text-white">
-                    Detected Issues ({filteredIssues.length})
+            {/* Interactive Issue Cards */}
+            <section
+              id="issues"
+              className="glass-card animate-fade-up rounded-2xl p-4 sm:p-5 lg:col-span-6"
+            >
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="h-4 w-4 text-orange-400" />
+                  <h2 className="font-display text-base font-semibold text-white">
+                    Detected Issues
                   </h2>
-                  <div className="flex gap-2">
-                    <select
-                      value={layerFilter}
-                      onChange={(e) => setLayerFilter(e.target.value)}
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-200"
-                    >
-                      <option value="all">All Layers</option>
-                      <option value="1">Layer 1 (UI)</option>
-                      <option value="2">Layer 2 (Flows)</option>
-                      <option value="3">Layer 3 (API)</option>
-                    </select>
-                    <select
-                      value={severityFilter}
-                      onChange={(e) => setSeverityFilter(e.target.value)}
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-200"
-                    >
-                      <option value="all">All Severities</option>
-                      <option value="critical">Critical</option>
-                      <option value="high">High</option>
-                      <option value="medium">Medium</option>
-                      <option value="low">Low</option>
-                    </select>
-                  </div>
+                  <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                    {filteredIssues.length}
+                  </span>
                 </div>
 
-                <div className="max-h-[540px] space-y-3 overflow-y-auto pr-1">
-                  {filteredIssues.length === 0 ? (
-                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-6 text-center text-sm text-emerald-300">
-                      No issues found for this filter!
-                    </div>
-                  ) : (
-                    filteredIssues.map((issue) => (
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={layerFilter}
+                    onChange={(e) => setLayerFilter(e.target.value)}
+                    aria-label="Filter by layer"
+                    className="rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-200 focus:border-cyan-400 focus:outline-none"
+                  >
+                    <option value="all">All Layers</option>
+                    <option value="1">Layer 1 (UI)</option>
+                    <option value="2">Layer 2 (Flows)</option>
+                    <option value="3">Layer 3 (API)</option>
+                  </select>
+                  <select
+                    value={severityFilter}
+                    onChange={(e) => setSeverityFilter(e.target.value)}
+                    aria-label="Filter by severity"
+                    className="rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-200 focus:border-cyan-400 focus:outline-none"
+                  >
+                    <option value="all">All Severities</option>
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="hud-scroll max-h-[540px] space-y-2.5 overflow-y-auto pr-1">
+                {filteredIssues.length === 0 ? (
+                  <div className="rounded-xl border border-[#54e78b]/25 bg-[#54e78b]/10 p-8 text-center text-sm text-[#54e78b]">
+                    No issues match the selected filters.
+                  </div>
+                ) : (
+                  filteredIssues.map((issue) => {
+                    const sev = SEVERITY_STYLES[issue.severity] || SEVERITY_STYLES.low;
+                    const isOpen = expandedIssueId === issue.id;
+                    return (
                       <div
                         key={issue.id}
-                        className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4"
+                        className={`rounded-xl border bg-[#09090b]/80 transition ${sev.border}`}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase ${
-                                SEVERITY_STYLES[issue.severity] || ""
-                              }`}
-                            >
-                              {issue.severity}
-                            </span>
-                            <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300">
-                              L{issue.layer}
-                            </span>
-                            <span className="text-xs font-medium text-zinc-400">
-                              {issue.category}
-                            </span>
-                            {issue.viewport && (
-                              <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
-                                {issue.viewport}
+                        <button
+                          type="button"
+                          onClick={() => setExpandedIssueId(isOpen ? null : issue.id)}
+                          aria-expanded={isOpen}
+                          className="flex w-full items-start justify-between gap-3 p-3.5 text-left"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${sev.badge}`}
+                              >
+                                <span className={`h-1.5 w-1.5 rounded-full ${sev.dot}`} />
+                                {issue.severity}
                               </span>
-                            )}
+                              <span className="rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                                L{issue.layer}
+                              </span>
+                              <span className="text-xs text-zinc-400">
+                                {issue.category}
+                              </span>
+                              {issue.viewport && (
+                                <span className="rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                                  {issue.viewport}
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="mt-2 font-display text-sm font-semibold text-white">
+                              {issue.title}
+                            </h3>
                           </div>
-                          <span className="font-mono text-xs text-zinc-500">
-                            {issue.id}
-                          </span>
-                        </div>
-                        <h3 className="mt-2 text-sm font-semibold text-white">
-                          {issue.title}
-                        </h3>
-                        <p className="mt-1 text-xs text-zinc-400">
-                          {issue.description}
-                        </p>
-                        {issue.target && (
-                          <div className="mt-2 truncate font-mono text-[11px] text-indigo-300">
-                            Target: {issue.target}
-                          </div>
-                        )}
-                        {issue.recommendation && (
-                          <div className="mt-2 rounded-lg bg-zinc-900 px-3 py-2 text-xs text-zinc-300">
-                            <span className="font-semibold text-emerald-400">
-                              Fix:{" "}
+
+                          <div className="flex shrink-0 items-center gap-2 pt-0.5">
+                            <span className="font-mono text-[11px] text-zinc-500">
+                              {issue.id}
                             </span>
-                            {issue.recommendation}
+                            <ChevronDown
+                              className={`h-4 w-4 text-zinc-400 transition-transform ${
+                                isOpen ? "rotate-180 text-[#54e78b]" : ""
+                              }`}
+                            />
+                          </div>
+                        </button>
+
+                        {isOpen && (
+                          <div className="space-y-3 border-t border-white/[0.07] px-3.5 pb-3.5 pt-3 text-xs">
+                            <p className="leading-relaxed text-zinc-300">
+                              {issue.description}
+                            </p>
+                            {issue.target && (
+                              <div className="overflow-x-auto rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 font-mono text-[11px] text-cyan-300">
+                                <span className="text-zinc-500">target: </span>
+                                {issue.target}
+                              </div>
+                            )}
+                            {issue.recommendation && (
+                              <div className="rounded-lg border border-[#54e78b]/25 bg-[#54e78b]/[0.08] px-3 py-2.5 text-zinc-200">
+                                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#54e78b]">
+                                  Recommended Fix:{" "}
+                                </span>
+                                <span>{issue.recommendation}</span>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
-                    ))
-                  )}
+                    );
+                  })
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* AWS Strands Agents Executive Report */}
+        {job && job.status === "completed" && job.ai_report && (
+          <section
+            id="report"
+            className="animate-fade-up mt-8 overflow-hidden rounded-2xl border border-[#54e78b]/30 bg-gradient-to-br from-[#54e78b]/[0.07] via-[#0e0e11]/90 to-cyan-500/[0.06] p-5 shadow-[0_0_40px_rgba(84,231,139,0.08)] backdrop-blur-md sm:p-6"
+          >
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#54e78b]/35 bg-[#54e78b]/15 text-[#54e78b]">
+                  <Sparkles className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="font-display text-lg font-bold text-white">
+                    AWS Strands Agents — Executive Audit Report
+                  </h2>
+                  <p className="font-mono text-[11px] text-zinc-400">
+                    Synthesized across enabled audit layers
+                  </p>
                 </div>
               </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-1 font-mono text-[11px] font-medium text-cyan-200">
+                <Cpu className="h-3.5 w-3.5" />
+                strands-agents SDK
+              </span>
             </div>
-          )}
 
-          {/* AWS Strands Agents Report */}
-          {job.status === "completed" && job.ai_report && (
-            <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 p-6">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-base font-semibold text-indigo-300">
-                  AWS Strands Agents — Executive Audit Report
-                </h2>
-                <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300">
-                  strands-agents SDK
-                </span>
+            <ReportMarkdown content={job.ai_report} />
+          </section>
+        )}
+
+        {/* Discovered API Endpoints */}
+        {job &&
+          job.status === "completed" &&
+          job.discovered_endpoints &&
+          job.discovered_endpoints.length > 0 && (
+            <section className="glass-card animate-fade-up mt-6 rounded-2xl p-5">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Server className="h-4 w-4 text-cyan-400" />
+                  <h2 className="font-display text-base font-semibold text-white">
+                    Discovered API Endpoints
+                  </h2>
+                  <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                    {job.discovered_endpoints.length}
+                  </span>
+                </div>
               </div>
-              <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-zinc-200">
-                {job.ai_report}
-              </pre>
-            </div>
-          )}
 
-          {/* Discovered API Endpoints */}
-          {job.status === "completed" &&
-            job.discovered_endpoints &&
-            job.discovered_endpoints.length > 0 && (
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-                <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zinc-400">
-                  Discovered API Endpoints ({job.discovered_endpoints.length})
-                </h2>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-zinc-800 text-zinc-400">
-                        <th className="py-2 pr-4 font-medium">Method</th>
-                        <th className="py-2 pr-4 font-medium">Endpoint URL</th>
-                        <th className="py-2 font-medium">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-800/60">
-                      {job.discovered_endpoints.map((ep, idx) => (
-                        <tr key={`${ep.method}-${ep.url}-${idx}`}>
-                          <td className="py-2 pr-4 font-mono font-semibold text-indigo-300">
-                            {ep.method}
+              <div className="hud-scroll overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                      <th className="py-2.5 pr-4 font-medium">Method</th>
+                      <th className="py-2.5 pr-4 font-medium">Endpoint URL</th>
+                      <th className="py-2.5 font-medium">HTTP Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06]">
+                    {job.discovered_endpoints.map((ep, idx) => {
+                      const methodStyle =
+                        METHOD_STYLES[ep.method.toUpperCase()] ||
+                        "bg-white/10 text-zinc-200 border-white/15";
+                      const statusStyle =
+                        ep.status >= 500
+                          ? "border-red-500/35 bg-red-500/15 text-red-300"
+                          : ep.status >= 400
+                          ? "border-orange-500/35 bg-orange-500/15 text-orange-300"
+                          : "border-[#54e78b]/35 bg-[#54e78b]/15 text-[#54e78b]";
+                      return (
+                        <tr
+                          key={`${ep.method}-${ep.url}-${idx}`}
+                          className="transition hover:bg-white/[0.03]"
+                        >
+                          <td className="py-3 pr-4">
+                            <span
+                              className={`inline-block rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${methodStyle}`}
+                            >
+                              {ep.method}
+                            </span>
                           </td>
-                          <td className="py-2 pr-4 font-mono text-zinc-300">
+                          <td className="py-3 pr-4 font-mono text-zinc-200">
                             {ep.url}
                           </td>
-                          <td
-                            className={`py-2 font-mono font-semibold ${
-                              ep.status >= 500
-                                ? "text-red-400"
-                                : ep.status >= 400
-                                ? "text-orange-400"
-                                : "text-emerald-400"
-                            }`}
-                          >
-                            {ep.status}
+                          <td className="py-3">
+                            <span
+                              className={`inline-block rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${statusStyle}`}
+                            >
+                              {ep.status}
+                            </span>
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            )}
-        </section>
-      )}
+            </section>
+          )}
 
-      {/* Recent Scans */}
-      {recentJobs.length > 0 && (
-        <section className="mt-10">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zinc-400">
-            Recent Scans
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {recentJobs.slice(0, 6).map((item) => (
-              <button
-                key={item.job_id}
-                onClick={() => setJob(item)}
-                className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 text-left transition hover:border-zinc-700"
+        {/* Empty State */}
+        {!job && (
+          <section className="grid gap-4 sm:grid-cols-3">
+            {[
+              {
+                icon: Monitor,
+                title: "Layer 1 · UI & Accessibility",
+                desc: "Desktop & mobile screenshots annotated with Pillow bounding boxes for contrast, overflow, alt text, and labels.",
+              },
+              {
+                icon: Activity,
+                title: "Layer 2 · Interactive Flows",
+                desc: "Clicks buttons and fills forms safely to catch uncaught JS crashes, CORS blocks, broken assets, and 4xx/5xx API errors.",
+              },
+              {
+                icon: ShieldCheck,
+                title: "Layer 3 · API & Security",
+                desc: "Checks security headers, version leaks, latency, unauthenticated paths, and malformed JSON error handling.",
+              },
+            ].map((card) => (
+              <div
+                key={card.title}
+                className="glass-card rounded-2xl p-5 transition hover:border-white/20"
               >
-                <div className="min-w-0 pr-3">
-                  <div className="truncate text-sm font-medium text-white">
-                    {item.url}
-                  </div>
-                  <div className="mt-0.5 text-xs text-zinc-500">
-                    {item.summary.total_issues} issues · {item.status}
-                  </div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-500/10 text-cyan-300">
+                  <card.icon className="h-5 w-5" />
                 </div>
-                <span className="text-lg font-bold text-indigo-400">
-                  {item.summary.score}
-                </span>
-              </button>
+                <h2 className="mt-4 font-display text-base font-semibold text-white">
+                  {card.title}
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                  {card.desc}
+                </p>
+              </div>
             ))}
-          </div>
-        </section>
-      )}
-    </main>
+          </section>
+        )}
+
+        {/* Subtle footer note */}
+        <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-5 font-mono text-[11px] text-zinc-500">
+          <span className="inline-flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5" />
+            BlindSpot · Team Cold Start (BGFFFT)
+          </span>
+          <span>Playwright · Pillow · FastAPI · Next.js · AWS Strands Agents</span>
+        </footer>
+      </main>
+
+      {/* Mobile Floating Bottom Pill Nav (< md) */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#0e0e11]/85 p-1.5 shadow-2xl backdrop-blur-xl md:hidden"
+      >
+        {[
+          { href: "#audit", label: "Audit", icon: Activity },
+          { href: "#evidence", label: "Shots", icon: ImageIcon },
+          { href: "#issues", label: "Issues", icon: ShieldAlert },
+          { href: "#report", label: "Report", icon: FileText },
+        ].map((item) => (
+          <a
+            key={item.href}
+            href={item.href}
+            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10 active:bg-[#54e78b]/20 active:text-[#54e78b]"
+          >
+            <item.icon className="h-3.5 w-3.5" />
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
+      {/* Recent Scans Slide-Out Drawer */}
+      <RecentScansDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        scans={recentJobs}
+        activeJobId={job?.job_id}
+        onSelect={selectJob}
+      />
+    </div>
   );
 }
