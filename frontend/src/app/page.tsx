@@ -1634,6 +1634,37 @@ export default function Home() {
                             <p className="leading-relaxed text-zinc-300">
                               {issue.description}
                             </p>
+                            {(() => {
+                              const shotPath =
+                                issue.screenshot_path ||
+                                job.screenshots?.desktop_annotated ||
+                                job.screenshots?.desktop_raw ||
+                                job.screenshots?.mobile_annotated;
+                              if (!shotPath) return null;
+                              const fullUrl = `${API_BASE}${shotPath}`;
+                              return (
+                                <a
+                                  href={fullUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="group block overflow-hidden rounded-lg border border-white/10 bg-[#060608] transition hover:border-[#54e78b]/45"
+                                >
+                                  <img
+                                    src={fullUrl}
+                                    alt={`Evidence screenshot for ${issue.id}`}
+                                    className="max-h-[190px] w-full object-contain transition group-hover:scale-[1.01]"
+                                  />
+                                  <div className="flex items-center justify-between border-t border-white/[0.07] bg-[#08090d] px-2.5 py-1 font-mono text-[10px] text-zinc-400">
+                                    <span>
+                                      {issue.viewport ? `${issue.viewport} view` : "evidence"} · {issue.id}
+                                    </span>
+                                    <span className="text-[#54e78b] group-hover:underline">
+                                      Open full image ↗
+                                    </span>
+                                  </div>
+                                </a>
+                              );
+                            })()}
                             {issue.target && (
                               <div className="flex items-center justify-between gap-2 overflow-x-auto rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 font-mono text-[11px] text-cyan-300">
                                 <div className="min-w-0 truncate">
