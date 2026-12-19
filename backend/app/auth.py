@@ -75,7 +75,7 @@ def authenticate_user(email: str, password: str) -> tuple[dict, str]:
         ).fetchone()
         if not row:
             raise LookupError(
-                "It looks like you have no account associated with this email ID."
+                "No account found with this email address. Please sign up first."
             )
         if not verify_password(password, row[3]):
             raise ValueError("Incorrect password.")

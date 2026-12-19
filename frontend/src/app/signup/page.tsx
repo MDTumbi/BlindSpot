@@ -162,7 +162,7 @@ export default function SignUpPage() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Mohammed Tumbi"
+                placeholder="Jane Doe"
                 className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] px-3.5 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
               />
             </div>
