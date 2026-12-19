@@ -93,25 +93,17 @@ export default function SignInPage() {
         </div>
 
         <div className="glass-card rounded-lg p-6">
-          {/* OAuth Providers */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => handleOAuthClick("Google")}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#08090d] px-3 text-xs font-medium text-zinc-100 transition hover:border-white/30 hover:bg-white/[0.04]"
-            >
-              <GoogleIcon />
-              Google
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOAuthClick("Apple")}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#08090d] px-3 text-xs font-medium text-zinc-100 transition hover:border-white/30 hover:bg-white/[0.04]"
-            >
-              <AppleIcon />
-              Apple
-            </button>
-          </div>
+          {/* OAuth Provider */}
+          <button
+            type="button"
+            onClick={() => {
+              window.location.href = `${API_BASE}/api/auth/google/login`;
+            }}
+            className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-white/15 bg-[#08090d] px-4 text-sm font-medium text-zinc-100 transition hover:border-white/30 hover:bg-white/[0.04]"
+          >
+            <GoogleIcon />
+            Continue with Google
+          </button>
 
           {oauthNotice && (
             <div className="mt-3 rounded-lg border border-cyan-500/25 bg-cyan-500/[0.07] px-3 py-2 text-xs text-cyan-200">

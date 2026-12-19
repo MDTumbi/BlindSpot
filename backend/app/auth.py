@@ -115,3 +115,33 @@ def revoke_token(token: Optional[str]) -> None:
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
         conn.commit()
+
+
+def upsert_oauth_user(name: str, email: str) -> tuple[dict, str]:
+    """Find an existing user by email or create one for OAuth sign-in, returning (user, token)."""
+    init_db()
+    normalized_email = email.strip().lower()
+    display_name = (name or normalized_email.split("@")[0]).strip()
+    created_at = datetime.now(timezone.utc).isoformat()
+
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT id, name, email FROM users WHERE email = ?", (normalized_email,)
+        ).fetchone()
+        if row:
+            user_id, display_name = row[0], row[1]
+        else:
+            user_id = uuid.uuid4().hex[:12]
+            random_pw_hash = hash_password(secrets.token_urlsafe(32))
+            conn.execute(
+                "INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+                (user_id, display_name, normalized_email, random_pw_hash, created_at),
+            )
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
+            (token, user_id, created_at),
+        )
+        conn.commit()
+
+    return {"id": user_id, "name": display_name, "email": normalized_email}, token

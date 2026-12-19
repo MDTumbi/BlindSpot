@@ -1,18 +1,27 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Coroutine
+from urllib.parse import urlencode
+import httpx
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .agent import generate_ai_report
-from .auth import authenticate_user, create_user, get_user_by_token, revoke_token
+from .auth import (
+    authenticate_user,
+    create_user,
+    get_user_by_token,
+    revoke_token,
+    upsert_oauth_user,
+)
 from .models import Issue, ScanJob, ScanRequest, ScanSummary
 from .pdf_report import render_pdf_bytes
 from .scanners.layer1_ui import run_layer1_scan
@@ -195,6 +204,85 @@ def me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated.")
     return {"user": user}
+
+
+GOOGLE_REDIRECT_URI = "http://localhost:8000/api/auth/google/callback"
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
+
+
+@app.get("/api/auth/google/login")
+def google_login() -> RedirectResponse:
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    if not client_id:
+        raise HTTPException(
+            status_code=503,
+            detail="GOOGLE_CLIENT_ID is not configured in backend/.env.",
+        )
+    params = {
+        "client_id": client_id,
+        "redirect_uri": GOOGLE_REDIRECT_URI,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "access_type": "online",
+        "prompt": "select_account",
+    }
+    return RedirectResponse(
+        url=f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
+    )
+
+
+@app.get("/api/auth/google/callback")
+async def google_callback(
+    code: str | None = None, error: str | None = None
+) -> RedirectResponse:
+    if error or not code:
+        return RedirectResponse(url=f"{FRONTEND_ORIGIN}/signin?error=google_cancelled")
+
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+    if not client_id or not client_secret:
+        return RedirectResponse(
+            url=f"{FRONTEND_ORIGIN}/signin?error=google_not_configured"
+        )
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        token_resp = await client.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": GOOGLE_REDIRECT_URI,
+                "grant_type": "authorization_code",
+            },
+        )
+        if token_resp.status_code != 200:
+            return RedirectResponse(
+                url=f"{FRONTEND_ORIGIN}/signin?error=google_token_failed"
+            )
+
+        access_token = token_resp.json().get("access_token")
+        info_resp = await client.get(
+            "https://www.googleapis.com/oauth2/v3/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        if info_resp.status_code != 200:
+            return RedirectResponse(
+                url=f"{FRONTEND_ORIGIN}/signin?error=google_profile_failed"
+            )
+
+        profile = info_resp.json()
+        email = profile.get("email")
+        name = profile.get("name") or ""
+        if not email:
+            return RedirectResponse(
+                url=f"{FRONTEND_ORIGIN}/signin?error=google_no_email"
+            )
+
+    _, session_token = upsert_oauth_user(name, email)
+    return RedirectResponse(
+        url=f"{FRONTEND_ORIGIN}/auth/callback?token={session_token}"
+    )
 
 
 @app.post("/api/scans", response_model=ScanJob)
