@@ -211,14 +211,17 @@ async def run_layer2_scan(
 
             # Check for broken images (naturalWidth === 0)
             current_action = "Broken image check"
-            broken_imgs = await page.evaluate(
-                """() => {
-                    return Array.from(document.querySelectorAll('img'))
-                        .filter(img => img.complete && img.naturalWidth === 0 && img.getAttribute('src'))
-                        .slice(0, 8)
-                        .map(img => img.getAttribute('src'));
-                }"""
-            )
+            try:
+                broken_imgs = await page.evaluate(
+                    """() => {
+                        return Array.from(document.querySelectorAll('img'))
+                            .filter(img => img.complete && img.naturalWidth === 0 && img.getAttribute('src'))
+                            .slice(0, 8)
+                            .map(img => img.getAttribute('src'));
+                    }"""
+                )
+            except Exception:
+                broken_imgs = []
             for src in broken_imgs:
                 add_issue(
                     severity="medium",

@@ -338,9 +338,22 @@ async def run_layer1_scan(
                 annotated_file = job_dir / f"{vp_name}_annotated.png"
                 await page.screenshot(path=str(raw_file), full_page=False)
 
-                raw_findings = await page.evaluate(DOM_AUDIT_JS)
+                raw_findings = []
+                for attempt in range(2):
+                    try:
+                        raw_findings = await page.evaluate(DOM_AUDIT_JS)
+                        break
+                    except Exception:
+                        if attempt == 1:
+                            raise
+                        await page.wait_for_load_state("domcontentloaded", timeout=10000)
+                        await page.wait_for_timeout(500)
+
                 if vp_name == "desktop":
-                    raw_findings.extend(await _check_keyboard_trap(page))
+                    try:
+                        raw_findings.extend(await _check_keyboard_trap(page))
+                    except Exception:
+                        pass
 
                 vp_issues: list[Issue] = []
                 for f in raw_findings:
