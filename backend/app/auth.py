@@ -65,7 +65,7 @@ def create_user(name: str, email: str, password: str) -> tuple[dict, str]:
     return {"id": user_id, "name": name.strip(), "email": normalized_email}, token
 
 
-def authenticate_user(email: str, password: str) -> Optional[tuple[dict, str]]:
+def authenticate_user(email: str, password: str) -> tuple[dict, str]:
     init_db()
     normalized_email = email.strip().lower()
     with sqlite3.connect(DB_PATH) as conn:
@@ -73,8 +73,12 @@ def authenticate_user(email: str, password: str) -> Optional[tuple[dict, str]]:
             "SELECT id, name, email, password_hash FROM users WHERE email = ?",
             (normalized_email,),
         ).fetchone()
-        if not row or not verify_password(password, row[3]):
-            return None
+        if not row:
+            raise LookupError(
+                "It looks like you have no account associated with this email ID."
+            )
+        if not verify_password(password, row[3]):
+            raise ValueError("Incorrect password.")
         token = secrets.token_urlsafe(32)
         created_at = datetime.now(timezone.utc).isoformat()
         conn.execute(

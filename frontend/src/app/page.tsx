@@ -962,28 +962,6 @@ export default function Home() {
               </div>
             </form>
 
-            {!user && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-xs text-zinc-300">
-                <span>
-                  Sign in required to run audits, view scan history, and download PDF reports.
-                </span>
-                <div className="flex items-center gap-2">
-                  <Link
-                    href="/signin"
-                    className="rounded-md border border-white/15 bg-white/5 px-2.5 py-1 font-medium text-white hover:border-white/30"
-                  >
-                    Sign In
-                  </Link>
-                  <Link
-                    href="/signup"
-                    className="rounded-md bg-[#54e78b] px-2.5 py-1 font-bold text-[#05120a] hover:bg-[#6ef09f]"
-                  >
-                    Sign Up
-                  </Link>
-                </div>
-              </div>
-            )}
-
             {error && (
               <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-sm text-red-200">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />

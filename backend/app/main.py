@@ -174,10 +174,12 @@ def signup(body: SignUpBody) -> dict[str, Any]:
 
 @app.post("/api/auth/signin")
 def signin(body: SignInBody) -> dict[str, Any]:
-    res = authenticate_user(body.email, body.password)
-    if not res:
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
-    user, token = res
+    try:
+        user, token = authenticate_user(body.email, body.password)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
     return {"token": token, "user": user}
 
 
