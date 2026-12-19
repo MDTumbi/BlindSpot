@@ -33,7 +33,7 @@ class Issue(BaseModel):
 
 class ScanRequest(BaseModel):
     url: HttpUrl
-    layers: list[Literal[1, 2, 3]] = Field(default_factory=lambda: [1, 2])
+    layers: list[Literal[1, 2, 3]] = Field(default_factory=lambda: [1, 2, 3])
     github_repo_url: Optional[str] = None
 
 

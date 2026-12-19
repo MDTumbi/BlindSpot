@@ -39,6 +39,13 @@ interface ScanSummary {
   score: number;
 }
 
+interface DiscoveredEndpoint {
+  method: string;
+  url: string;
+  status: number;
+  resource_type?: string;
+}
+
 interface ScanJob {
   job_id: string;
   url: string;
@@ -50,6 +57,7 @@ interface ScanJob {
   error?: string;
   summary: ScanSummary;
   issues: Issue[];
+  discovered_endpoints?: DiscoveredEndpoint[];
   screenshots: Record<string, string>;
   ai_report?: string;
 }
@@ -63,7 +71,7 @@ const SEVERITY_STYLES: Record<string, string> = {
 
 export default function Home() {
   const [url, setUrl] = useState("https://example.com");
-  const [layers, setLayers] = useState<number[]>([1, 2]);
+  const [layers, setLayers] = useState<number[]>([1, 2, 3]);
   const [job, setJob] = useState<ScanJob | null>(null);
   const [recentJobs, setRecentJobs] = useState<ScanJob[]>([]);
   const [loading, setLoading] = useState(false);
@@ -212,7 +220,7 @@ export default function Home() {
             {[
               { id: 1, label: "Layer 1: UI & Accessibility", ready: true },
               { id: 2, label: "Layer 2: Interactive Flows", ready: true },
-              { id: 3, label: "Layer 3: API & Security (Next)", ready: false },
+              { id: 3, label: "Layer 3: API & Security", ready: true },
             ].map((item) => (
               <button
                 key={item.id}
@@ -458,6 +466,68 @@ export default function Home() {
               </div>
             </div>
           )}
+
+          {/* AWS Strands Agents Report */}
+          {job.status === "completed" && job.ai_report && (
+            <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 p-6">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-base font-semibold text-indigo-300">
+                  AWS Strands Agents — Executive Audit Report
+                </h2>
+                <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300">
+                  strands-agents SDK
+                </span>
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-zinc-200">
+                {job.ai_report}
+              </pre>
+            </div>
+          )}
+
+          {/* Discovered API Endpoints */}
+          {job.status === "completed" &&
+            job.discovered_endpoints &&
+            job.discovered_endpoints.length > 0 && (
+              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+                <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zinc-400">
+                  Discovered API Endpoints ({job.discovered_endpoints.length})
+                </h2>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-zinc-800 text-zinc-400">
+                        <th className="py-2 pr-4 font-medium">Method</th>
+                        <th className="py-2 pr-4 font-medium">Endpoint URL</th>
+                        <th className="py-2 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/60">
+                      {job.discovered_endpoints.map((ep, idx) => (
+                        <tr key={`${ep.method}-${ep.url}-${idx}`}>
+                          <td className="py-2 pr-4 font-mono font-semibold text-indigo-300">
+                            {ep.method}
+                          </td>
+                          <td className="py-2 pr-4 font-mono text-zinc-300">
+                            {ep.url}
+                          </td>
+                          <td
+                            className={`py-2 font-mono font-semibold ${
+                              ep.status >= 500
+                                ? "text-red-400"
+                                : ep.status >= 400
+                                ? "text-orange-400"
+                                : "text-emerald-400"
+                            }`}
+                          >
+                            {ep.status}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
         </section>
       )}
 

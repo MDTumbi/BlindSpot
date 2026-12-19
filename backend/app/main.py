@@ -7,9 +7,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from .agent import generate_ai_report
 from .models import Issue, ScanJob, ScanRequest, ScanSummary
 from .scanners.layer1_ui import run_layer1_scan
 from .scanners.layer2_flows import run_layer2_scan
+from .scanners.layer3_api import run_layer3_scan
 from .storage import SCREENSHOTS_DIR, get_job, init_db, list_jobs, save_job
 
 app = FastAPI(title="BlindSpot API", version="0.1.0")
@@ -82,10 +84,21 @@ async def _execute_scan(job_id: str) -> None:
             discovered_endpoints.extend(l2_endpoints)
             screenshots.update(l2_shots)
 
+        if 3 in job.layers:
+            job.progress_message = "Running Layer 3: API & Security Surface audit..."
+            save_job(job)
+            l3_issues = await run_layer3_scan(job.url, discovered_endpoints)
+            all_issues.extend(l3_issues)
+
         job.issues = all_issues
         job.discovered_endpoints = discovered_endpoints
         job.screenshots = screenshots
         job.summary = _compute_summary(all_issues)
+
+        job.progress_message = "Generating AWS Strands Agents executive report..."
+        save_job(job)
+        job.ai_report = await asyncio.to_thread(generate_ai_report, job)
+
         job.status = "completed"
         job.progress_message = "Scan completed"
         job.completed_at = datetime.now(timezone.utc).isoformat()
