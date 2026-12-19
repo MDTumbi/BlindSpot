@@ -631,6 +631,12 @@ export default function Home() {
       const res = await fetch(`${API_BASE}/api/scans/${job.job_id}/report.pdf`, {
         headers: getAuthHeaders(token),
       });
+      if (res.status === 401) {
+        localStorage.removeItem("blindspot_token");
+        localStorage.removeItem("blindspot_user");
+        window.location.href = "/signin";
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
@@ -729,6 +735,12 @@ export default function Home() {
         headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
         body: JSON.stringify({ url: normalized, layers }),
       });
+      if (res.status === 401) {
+        localStorage.removeItem("blindspot_token");
+        localStorage.removeItem("blindspot_user");
+        window.location.href = "/signin";
+        return;
+      }
       if (!res.ok) {
         const text = await res.text();
         throw new Error(text || `HTTP ${res.status}`);
