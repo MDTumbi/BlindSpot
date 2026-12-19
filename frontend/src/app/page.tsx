@@ -84,87 +84,6 @@ function CopyButton({
   );
 }
 
-function CompareScreenshotSlider({
-  rawSrc,
-  annotatedSrc,
-  isMobile,
-}: {
-  rawSrc: string;
-  annotatedSrc: string;
-  isMobile: boolean;
-}) {
-  const [position, setPosition] = useState(55);
-
-  const content = (
-    <div className="relative h-full w-full select-none overflow-hidden rounded-md">
-      {/* Annotated (full width underneath, right side revealed) */}
-      <img
-        src={annotatedSrc}
-        alt="Annotated screenshot"
-        className="block h-full w-full object-contain"
-        draggable={false}
-      />
-      {/* Raw (clipped to left side) */}
-      <div
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
-      >
-        <img
-          src={rawSrc}
-          alt="Raw screenshot"
-          className="block h-full w-full object-contain"
-          draggable={false}
-        />
-      </div>
-      {/* Vertical divider line */}
-      <div
-        className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#54e78b] shadow-[0_0_8px_rgba(84,231,139,0.75)]"
-        style={{ left: `${position}%` }}
-      >
-        <div className="absolute left-1/2 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#54e78b] bg-[#08090d] font-mono text-[10px] font-bold text-[#54e78b]">
-          ↔
-        </div>
-      </div>
-      {/* Corner labels */}
-      <span className="pointer-events-none absolute left-2 top-2 z-10 rounded bg-[#08090d]/85 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-zinc-200">
-        Raw
-      </span>
-      <span className="pointer-events-none absolute right-2 top-2 z-10 rounded bg-[#08090d]/85 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[#54e78b]">
-        Annotated
-      </span>
-      {/* Accessible range input covering container for smooth drag/touch/keyboard */}
-      <input
-        type="range"
-        min={0}
-        max={100}
-        value={position}
-        onChange={(e) => setPosition(Number(e.target.value))}
-        aria-label="Compare raw and annotated screenshot"
-        className="absolute inset-0 z-20 h-full w-full cursor-ew-resize opacity-0"
-      />
-    </div>
-  );
-
-  if (isMobile) {
-    return (
-      <div className="flex min-h-0 flex-1 items-center justify-center bg-[#060608] px-4 py-4">
-        <div className="mx-auto flex h-full max-h-[395px] w-full max-w-[240px] flex-col rounded-[1.5rem] border border-white/15 bg-[#0c0e13] p-2 shadow-lg">
-          <div className="mx-auto mb-1.5 h-1 w-10 shrink-0 rounded-full bg-white/15" />
-          <div className="min-h-0 flex-1 overflow-hidden rounded-[1rem]">
-            {content}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex min-h-0 flex-1 items-center justify-center bg-[#060608] p-2">
-      <div className="relative h-full w-full">{content}</div>
-    </div>
-  );
-}
-
 function getAuthHeaders(token: string | null): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
@@ -753,7 +672,6 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [viewportTab, setViewportTab] = useState<"desktop" | "mobile" | "flow">("desktop");
   const [showAnnotated, setShowAnnotated] = useState(true);
-  const [compareMode, setCompareMode] = useState(false);
   const [evidencePulse, setEvidencePulse] = useState(false);
   const [severityFilters, setSeverityFilters] = useState<string[]>([]);
   const [layerFilters, setLayerFilters] = useState<string[]>([]);
@@ -867,7 +785,6 @@ export default function Home() {
       } else {
         setViewportTab("desktop");
       }
-      setCompareMode(false);
       setShowAnnotated(true);
       setEvidencePulse(true);
       setTimeout(() => setEvidencePulse(false), 900);
@@ -879,7 +796,6 @@ export default function Home() {
     setUrl(selected.url);
     setViewportTab("desktop");
     setShowAnnotated(true);
-    setCompareMode(false);
     setExpandedIssueId(selected.issues[0]?.id ?? null);
   }, []);
 
@@ -1494,12 +1410,9 @@ export default function Home() {
                   <div className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090d] p-1 text-xs">
                     <button
                       type="button"
-                      onClick={() => {
-                        setCompareMode(false);
-                        setShowAnnotated(true);
-                      }}
+                      onClick={() => setShowAnnotated(true)}
                       className={`inline-flex h-7 items-center rounded-md px-2.5 py-0 font-medium transition ${
-                        !compareMode && showAnnotated
+                        showAnnotated
                           ? "bg-[#54e78b]/20 text-[#54e78b]"
                           : "text-zinc-400 hover:text-zinc-200"
                       }`}
@@ -1508,32 +1421,15 @@ export default function Home() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setCompareMode(false);
-                        setShowAnnotated(false);
-                      }}
+                      onClick={() => setShowAnnotated(false)}
                       className={`inline-flex h-7 items-center rounded-md px-2.5 py-0 font-medium transition ${
-                        !compareMode && !showAnnotated
+                        !showAnnotated
                           ? "bg-white/10 text-white"
                           : "text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
                       Raw
                     </button>
-                    {job.screenshots?.[`${viewportTab}_raw`] &&
-                      job.screenshots?.[`${viewportTab}_annotated`] && (
-                        <button
-                          type="button"
-                          onClick={() => setCompareMode(true)}
-                          className={`inline-flex h-7 items-center rounded-md px-2.5 py-0 font-medium transition ${
-                            compareMode
-                              ? "bg-cyan-500/20 text-cyan-200"
-                              : "text-zinc-400 hover:text-zinc-200"
-                          }`}
-                        >
-                          Compare
-                        </button>
-                      )}
                   </div>
                 )}
               </div>
@@ -1549,16 +1445,7 @@ export default function Home() {
                   </div>
                 </div>
 
-                {compareMode &&
-                viewportTab !== "flow" &&
-                job.screenshots?.[`${viewportTab}_raw`] &&
-                job.screenshots?.[`${viewportTab}_annotated`] ? (
-                  <CompareScreenshotSlider
-                    rawSrc={`${API_BASE}${job.screenshots[`${viewportTab}_raw`]}`}
-                    annotatedSrc={`${API_BASE}${job.screenshots[`${viewportTab}_annotated`]}`}
-                    isMobile={viewportTab === "mobile"}
-                  />
-                ) : activeScreenshot ? (
+                {activeScreenshot ? (
                   viewportTab === "mobile" ? (
                     <div className="flex min-h-0 flex-1 items-center justify-center bg-[#060608] px-4 py-4">
                       <div className="mx-auto flex h-full max-h-[395px] w-full max-w-[240px] flex-col rounded-[1.5rem] border border-white/15 bg-[#0c0e13] p-2 shadow-lg">
