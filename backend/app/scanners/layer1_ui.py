@@ -305,6 +305,36 @@ def _annotate_screenshot(
     img.save(annotated_path, format="PNG")
 
 
+def _annotate_single_issue(
+    raw_path: Path, issue_path: Path, issue: Issue
+) -> None:
+    """Save a screenshot highlighting ONLY this single issue's bounding box."""
+    if not issue.bbox:
+        return
+    issue_path.parent.mkdir(parents=True, exist_ok=True)
+    img = Image.open(raw_path).convert("RGB")
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.load_default()
+
+    x1 = max(0, int(issue.bbox.x))
+    y1 = max(0, int(issue.bbox.y))
+    x2 = min(img.width - 1, int(issue.bbox.x + issue.bbox.width))
+    y2 = min(img.height - 1, int(issue.bbox.y + issue.bbox.height))
+    if x2 <= x1 or y2 <= y1:
+        return
+
+    color = SEVERITY_COLORS.get(issue.severity, (220, 38, 38))
+    draw.rectangle([x1, y1, x2, y2], outline=color, width=4)
+
+    tag = f"{issue.id}"
+    tag_w = max(36, len(tag) * 7 + 10)
+    label_y = max(0, y1 - 18)
+    draw.rectangle([x1, label_y, x1 + tag_w, label_y + 18], fill=color)
+    draw.text((x1 + 5, label_y + 3), tag, fill=(255, 255, 255), font=font)
+
+    img.save(issue_path, format="PNG")
+
+
 def stamp_annotation_summary(
     screenshots_dir: Path, job_id: str, issues: list[Issue]
 ) -> None:
@@ -390,8 +420,10 @@ async def run_layer1_scan(
                 for f in raw_findings:
                     bbox_data = f.get("bbox")
                     bbox = BoundingBox(**bbox_data) if bbox_data else None
+                    issue_id = f"L1-{issue_counter}"
+                    issue_shot_path = f"/screenshots/{job_id}/{vp_name}_annotated.png"
                     issue = Issue(
-                        id=f"L1-{issue_counter}",
+                        id=issue_id,
                         layer=1,
                         severity=f["severity"],
                         category=f["category"],
@@ -400,9 +432,14 @@ async def run_layer1_scan(
                         target=f.get("target"),
                         viewport=vp_name,
                         bbox=bbox,
-                        screenshot_path=f"/screenshots/{job_id}/{vp_name}_annotated.png",
+                        screenshot_path=issue_shot_path,
                         recommendation=f.get("recommendation"),
                     )
+                    if bbox:
+                        per_issue_file = job_dir / "issues" / f"{issue_id}.png"
+                        _annotate_single_issue(raw_file, per_issue_file, issue)
+                        if per_issue_file.exists():
+                            issue.screenshot_path = f"/screenshots/{job_id}/issues/{issue_id}.png"
                     vp_issues.append(issue)
                     issues.append(issue)
                     issue_counter += 1

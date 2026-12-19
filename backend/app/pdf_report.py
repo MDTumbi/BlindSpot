@@ -255,6 +255,25 @@ def _build_report_html(job: ScanJob, screenshots_dir: Path) -> str:
             if iss.recommendation
             else ""
         )
+        per_issue_shot_html = ""
+        if iss.screenshot_path and f"/screenshots/{job.job_id}/" in iss.screenshot_path:
+            rel_part = iss.screenshot_path.split(f"/screenshots/{job.job_id}/", 1)[1]
+            shot_file = job_dir / rel_part
+            shot_uri = _img_to_data_uri(shot_file)
+            if shot_uri:
+                loc_str = ""
+                if iss.bbox:
+                    loc_str = (
+                        f" · Location: x={int(iss.bbox.x)}px, y={int(iss.bbox.y)}px "
+                        f"({int(iss.bbox.width)}×{int(iss.bbox.height)}px)"
+                    )
+                per_issue_shot_html = (
+                    f'<div style="margin:6px 0;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;background:#0f172a;">'
+                    f'<img src="{shot_uri}" alt="Evidence for {esc(iss.id)}" style="display:block;width:100%;max-height:210px;object-fit:contain;" />'
+                    f'<div style="padding:3px 8px;background:#f8fafc;color:#475569;font-family:ui-monospace,monospace;font-size:8.5px;border-top:1px solid #e2e8f0;">'
+                    f'{esc(iss.id)} · {esc(iss.viewport or "all")} view{esc(loc_str)}'
+                    f"</div></div>"
+                )
         issue_cards += f"""
         <div class="issue-card avoid-break">
           <div class="issue-head">
@@ -264,6 +283,7 @@ def _build_report_html(job: ScanJob, screenshots_dir: Path) -> str:
             <span class="issue-id">{esc(iss.id)} · {esc(iss.viewport or 'all')}</span>
           </div>
           <div class="issue-title">{esc(iss.title)}</div>
+          {per_issue_shot_html}
           <div class="issue-plain"><strong>Why it matters (Plain English):</strong> {esc(_plain_english(iss.category, iss.title))}</div>
           <div class="issue-desc"><strong>Technical Detail:</strong> {esc(iss.description)}</div>
           {target_html}

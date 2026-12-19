@@ -97,6 +97,7 @@ interface Issue {
   description: string;
   target?: string;
   viewport?: "desktop" | "mobile" | "all";
+  bbox?: { x: number; y: number; width: number; height: number };
   screenshot_path?: string;
   recommendation?: string;
 }
@@ -1654,9 +1655,12 @@ export default function Home() {
                                     alt={`Evidence screenshot for ${issue.id}`}
                                     className="max-h-[190px] w-full object-contain transition group-hover:scale-[1.01]"
                                   />
-                                  <div className="flex items-center justify-between border-t border-white/[0.07] bg-[#08090d] px-2.5 py-1 font-mono text-[10px] text-zinc-400">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-[#08090d] px-2.5 py-1 font-mono text-[10px] text-zinc-400">
                                     <span>
                                       {issue.viewport ? `${issue.viewport} view` : "evidence"} · {issue.id}
+                                      {issue.bbox
+                                        ? ` · x=${Math.round(issue.bbox.x)}, y=${Math.round(issue.bbox.y)} (${Math.round(issue.bbox.width)}×${Math.round(issue.bbox.height)}px)`
+                                        : ""}
                                     </span>
                                     <span className="text-[#54e78b] group-hover:underline">
                                       Open full image ↗
