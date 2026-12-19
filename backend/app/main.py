@@ -16,14 +16,18 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .agent import generate_ai_report
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from .email_service import send_auth_email, send_otp_email
+from .storage import DB_PATH, SCREENSHOTS_DIR, get_job, get_job_owner, init_db, list_jobs, save_job
 from .auth import (
     authenticate_user,
     create_user,
     get_user_by_token,
+    hash_password,
     revoke_token,
     upsert_oauth_user,
 )
-from .email_service import send_auth_email
 from .models import Issue, ScanJob, ScanRequest, ScanSummary
 from .pdf_report import render_pdf_bytes
 from .scanners.layer1_ui import run_layer1_scan
@@ -166,6 +170,108 @@ def _extract_bearer(authorization: str | None) -> str | None:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "blindspot-backend"}
+
+
+class OtpVerifyBody(BaseModel):
+    email: str
+    code: str
+
+
+@app.post("/api/auth/signup/request-otp")
+def request_signup_otp(body: SignUpBody) -> dict[str, Any]:
+    name = body.name.strip()
+    email = body.email.strip().lower()
+    if not name or not email:
+        raise HTTPException(status_code=400, detail="Name and email are required.")
+    if len(body.password) < 6:
+        raise HTTPException(
+            status_code=400, detail="Password must be at least 6 characters long."
+        )
+    init_db()
+    with sqlite3.connect(DB_PATH) as conn:
+        existing = conn.execute(
+            "SELECT id FROM users WHERE email = ?", (email,)
+        ).fetchone()
+        if existing:
+            raise HTTPException(
+                status_code=409, detail="An account with this email already exists."
+            )
+        import random
+        code = f"{random.randint(0, 999999):06d}"
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+        pw_hash = hash_password(body.password)
+        conn.execute(
+            """
+            INSERT INTO otp_codes (email, code, name, password_hash, expires_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(email) DO UPDATE SET
+                code = excluded.code,
+                name = excluded.name,
+                password_hash = excluded.password_hash,
+                expires_at = excluded.expires_at
+            """,
+            (email, code, name, pw_hash, expires_at),
+        )
+        conn.commit()
+
+    sent = send_otp_email(email, name, code)
+    if not sent:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not send verification email. Please check SMTP_USER and SMTP_PASSWORD in backend/.env.",
+        )
+    return {"ok": True, "message": "Verification code sent to your email."}
+
+
+@app.post("/api/auth/signup/verify-otp")
+def verify_signup_otp(body: OtpVerifyBody) -> dict[str, Any]:
+    email = body.email.strip().lower()
+    code = body.code.strip()
+    if not email or len(code) != 6:
+        raise HTTPException(status_code=400, detail="Enter a valid 6-digit code.")
+
+    init_db()
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT code, name, password_hash, expires_at FROM otp_codes WHERE email = ?",
+            (email,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(
+                status_code=404, detail="No pending verification found. Request a new code."
+            )
+        stored_code, name, pw_hash, expires_at = row
+        if datetime.now(timezone.utc) > datetime.fromisoformat(expires_at):
+            conn.execute("DELETE FROM otp_codes WHERE email = ?", (email,))
+            conn.commit()
+            raise HTTPException(
+                status_code=400, detail="Verification code expired. Please request a new one."
+            )
+        if code != stored_code:
+            raise HTTPException(status_code=400, detail="Incorrect verification code.")
+
+        import secrets
+        user_id = uuid.uuid4().hex[:12]
+        created_at = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            "INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, name, email, pw_hash, created_at),
+        )
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
+            (token, user_id, created_at),
+        )
+        conn.execute("DELETE FROM otp_codes WHERE email = ?", (email,))
+        conn.commit()
+
+    user = {"id": user_id, "name": name, "email": email}
+    threading.Thread(
+        target=send_auth_email,
+        args=(user["email"], user["name"], "signup", "Email & OTP"),
+        daemon=True,
+    ).start()
+    return {"token": token, "user": user}
 
 
 @app.post("/api/auth/signup")

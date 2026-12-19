@@ -48,6 +48,17 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS otp_codes (
+                email TEXT PRIMARY KEY,
+                code TEXT NOT NULL,
+                name TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            )
+            """
+        )
         # Migrate existing DBs created before user accounts were added
         cols = [
             r[1] for r in conn.execute("PRAGMA table_info(scans)").fetchall()

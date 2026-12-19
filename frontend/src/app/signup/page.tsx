@@ -36,47 +36,72 @@ export default function SignUpPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [oauthNotice, setOauthNotice] = useState<string | null>(null);
-
-  const handleOAuthClick = (provider: string) => {
-    setError(null);
-    setOauthNotice(
-      `${provider} sign-up requires OAuth client credentials to be configured. Please create an account with your email and password for now.`
-    );
-  };
+  const [step, setStep] = useState<"details" | "otp">("details");
+  const [otp, setOtp] = useState("");
+  const [info, setInfo] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfo(null);
     setOauthNotice(null);
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters long.");
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+    if (step === "details") {
+      if (password.length < 6) {
+        setError("Password must be at least 6 characters long.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError("Passwords do not match.");
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/signup/request-otp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Could not send verification code.");
+        }
+        setStep("otp");
+        setInfo(`We sent a 6-digit verification code to ${email.trim()}.`);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not send verification code."
+        );
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
+    // Step 2: Verify 6-digit OTP
+    if (otp.trim().length !== 6) {
+      setError("Please enter the 6-digit verification code.");
+      return;
+    }
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/auth/signup`, {
+      const res = await fetch(`${API_BASE}/api/auth/signup/verify-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
+        body: JSON.stringify({ email: email.trim(), code: otp.trim() }),
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || "Unable to create your account. Please try again.");
+        throw new Error(data.detail || "Invalid verification code.");
       }
       localStorage.setItem("blindspot_token", data.token);
       localStorage.setItem("blindspot_user", JSON.stringify(data.user));
       router.push("/");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to create your account. Please try again."
+        err instanceof Error ? err.message : "Invalid verification code."
       );
     } finally {
       setLoading(false);
@@ -148,97 +173,142 @@ export default function SignUpPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="name"
-                className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
-              >
-                Full Name
-              </label>
-              <input
-                id="name"
-                type="text"
-                autoComplete="name"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Jane Doe"
-                className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] px-3.5 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="email"
-                className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
-              >
-                Email Address
-              </label>
-              <input
-                id="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] px-3.5 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="password"
-                className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
-              >
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 6 characters"
-                  className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] pl-3.5 pr-11 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
-                />
+            {step === "otp" ? (
+              <>
+                {info && (
+                  <div className="rounded-lg border border-[#54e78b]/30 bg-[#54e78b]/10 p-3 text-xs text-[#54e78b]">
+                    {info}
+                  </div>
+                )}
+                <div>
+                  <label
+                    htmlFor="otp"
+                    className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                  >
+                    6-Digit Verification Code
+                  </label>
+                  <input
+                    id="otp"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={otp}
+                    onChange={(e) =>
+                      setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    placeholder="000000"
+                    className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] px-3.5 text-center font-mono text-lg tracking-[0.4em] text-white placeholder-zinc-600 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
+                  />
+                </div>
                 <button
                   type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
+                  onClick={() => {
+                    setStep("details");
+                    setOtp("");
+                    setError(null);
+                    setInfo(null);
+                  }}
+                  className="w-full text-center text-xs text-zinc-400 hover:text-zinc-200"
                 >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
+                  Change email or resend code
                 </button>
-              </div>
-            </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label
+                    htmlFor="name"
+                    className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                  >
+                    Full Name
+                  </label>
+                  <input
+                    id="name"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Jane Doe"
+                    className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] px-3.5 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
+                  />
+                </div>
 
-            <div>
-              <label
-                htmlFor="confirm-password"
-                className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
-              >
-                Confirm Password
-              </label>
-              <input
-                id="confirm-password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                required
-                minLength={6}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter your password"
-                className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] px-3.5 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
-              />
-            </div>
+                <div>
+                  <label
+                    htmlFor="email"
+                    className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                  >
+                    Email Address
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] px-3.5 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="password"
+                    className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                  >
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="At least 6 characters"
+                      className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] pl-3.5 pr-11 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="confirm-password"
+                    className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                  >
+                    Confirm Password
+                  </label>
+                  <input
+                    id="confirm-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter your password"
+                    className="h-[46px] w-full rounded-lg border border-white/10 bg-[#08090d] px-3.5 font-mono text-sm text-white placeholder-zinc-500 transition focus:border-[#54e78b]/60 focus:outline-none focus:ring-1 focus:ring-[#54e78b]/30"
+                  />
+                </div>
+              </>
+            )}
 
             {error && (
               <div className="flex items-start gap-2 rounded-lg border border-red-500/35 bg-red-500/10 p-3 text-xs text-red-200">
@@ -257,7 +327,13 @@ export default function SignUpPage() {
               ) : (
                 <UserPlus className="h-4 w-4" />
               )}
-              {loading ? "Creating account..." : "Create Account"}
+              {loading
+                ? step === "details"
+                  ? "Sending code..."
+                  : "Verifying..."
+                : step === "details"
+                ? "Send Verification Code"
+                : "Verify & Create Account"}
             </button>
           </form>
 
