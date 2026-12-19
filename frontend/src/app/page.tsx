@@ -6,9 +6,11 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   Activity,
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
+  Copy,
   Cpu,
   Download,
   Eye,
@@ -36,6 +38,131 @@ interface AuthUser {
   id: string;
   name: string;
   email: string;
+}
+
+function CopyButton({
+  text,
+  label = "Copy",
+  iconOnly = false,
+}: {
+  text: string;
+  label?: string;
+  iconOnly?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      aria-label={copied ? "Copied" : label}
+      title={copied ? "Copied" : label}
+      className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 font-mono text-[10px] font-medium transition whitespace-nowrap ${
+        copied
+          ? "border-[#54e78b]/50 bg-[#0d2417] text-[#54e78b]"
+          : "border-white/15 bg-[#08090d] text-zinc-300 hover:border-white/30 hover:text-white"
+      }`}
+    >
+      {copied ? (
+        <Check className="h-3 w-3 shrink-0" />
+      ) : (
+        <Copy className="h-3 w-3 shrink-0" />
+      )}
+      {!iconOnly && <span>{copied ? "Copied" : label}</span>}
+    </button>
+  );
+}
+
+function CompareScreenshotSlider({
+  rawSrc,
+  annotatedSrc,
+  isMobile,
+}: {
+  rawSrc: string;
+  annotatedSrc: string;
+  isMobile: boolean;
+}) {
+  const [position, setPosition] = useState(55);
+
+  const content = (
+    <div className="relative h-full w-full select-none overflow-hidden rounded-md">
+      {/* Annotated (full width underneath, right side revealed) */}
+      <img
+        src={annotatedSrc}
+        alt="Annotated screenshot"
+        className="block h-full w-full object-contain"
+        draggable={false}
+      />
+      {/* Raw (clipped to left side) */}
+      <div
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
+      >
+        <img
+          src={rawSrc}
+          alt="Raw screenshot"
+          className="block h-full w-full object-contain"
+          draggable={false}
+        />
+      </div>
+      {/* Vertical divider line */}
+      <div
+        className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#54e78b] shadow-[0_0_8px_rgba(84,231,139,0.75)]"
+        style={{ left: `${position}%` }}
+      >
+        <div className="absolute left-1/2 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#54e78b] bg-[#08090d] font-mono text-[10px] font-bold text-[#54e78b]">
+          ↔
+        </div>
+      </div>
+      {/* Corner labels */}
+      <span className="pointer-events-none absolute left-2 top-2 z-10 rounded bg-[#08090d]/85 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-zinc-200">
+        Raw
+      </span>
+      <span className="pointer-events-none absolute right-2 top-2 z-10 rounded bg-[#08090d]/85 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[#54e78b]">
+        Annotated
+      </span>
+      {/* Accessible range input covering container for smooth drag/touch/keyboard */}
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={position}
+        onChange={(e) => setPosition(Number(e.target.value))}
+        aria-label="Compare raw and annotated screenshot"
+        className="absolute inset-0 z-20 h-full w-full cursor-ew-resize opacity-0"
+      />
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-[#060608] px-4 py-4">
+        <div className="mx-auto flex h-full max-h-[395px] w-full max-w-[240px] flex-col rounded-[1.5rem] border border-white/15 bg-[#0c0e13] p-2 shadow-lg">
+          <div className="mx-auto mb-1.5 h-1 w-10 shrink-0 rounded-full bg-white/15" />
+          <div className="min-h-0 flex-1 overflow-hidden rounded-[1rem]">
+            {content}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center bg-[#060608] p-2">
+      <div className="relative h-full w-full">{content}</div>
+    </div>
+  );
 }
 
 function getAuthHeaders(token: string | null): Record<string, string> {
@@ -626,6 +753,8 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [viewportTab, setViewportTab] = useState<"desktop" | "mobile" | "flow">("desktop");
   const [showAnnotated, setShowAnnotated] = useState(true);
+  const [compareMode, setCompareMode] = useState(false);
+  const [evidencePulse, setEvidencePulse] = useState(false);
   const [severityFilters, setSeverityFilters] = useState<string[]>([]);
   const [layerFilters, setLayerFilters] = useState<string[]>([]);
 
@@ -728,11 +857,29 @@ export default function Home() {
     }
   };
 
+  const handleToggleIssue = (issue: Issue, isOpen: boolean) => {
+    setExpandedIssueId(isOpen ? null : issue.id);
+    if (!isOpen && job) {
+      if (issue.layer === 2 && job.screenshots?.layer2_flow) {
+        setViewportTab("flow");
+      } else if (issue.viewport === "mobile") {
+        setViewportTab("mobile");
+      } else {
+        setViewportTab("desktop");
+      }
+      setCompareMode(false);
+      setShowAnnotated(true);
+      setEvidencePulse(true);
+      setTimeout(() => setEvidencePulse(false), 900);
+    }
+  };
+
   const selectJob = useCallback((selected: ScanJob) => {
     setJob(selected);
     setUrl(selected.url);
     setViewportTab("desktop");
     setShowAnnotated(true);
+    setCompareMode(false);
     setExpandedIssueId(selected.issues[0]?.id ?? null);
   }, []);
 
@@ -1083,6 +1230,30 @@ export default function Home() {
                   })}
                 </div>
               </div>
+
+              {/* 1-Click Demo Preset Chips */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-3 text-xs">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                  Try:
+                </span>
+                {[
+                  { label: "example.com", value: "https://example.com" },
+                  {
+                    label: "broken_images",
+                    value: "https://the-internet.herokuapp.com/broken_images",
+                  },
+                  { label: "Self-Audit", value: "http://localhost:3000/" },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setUrl(preset.value)}
+                    className="inline-flex h-7 items-center rounded-md border border-white/15 bg-[#08090d] px-2.5 font-mono text-[11px] text-zinc-200 transition hover:border-[#54e78b]/50 hover:text-[#54e78b]"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </form>
 
             {error && (
@@ -1222,17 +1393,25 @@ export default function Home() {
                     ring: "hover:border-cyan-400/40",
                     bar: "bg-cyan-400",
                   },
-                ].map((stat) => (
+                ].map((stat) => {
+                  const key = stat.label.toLowerCase();
+                  const isActive = severityFilters.includes(key);
+                  return (
                   <button
                     key={stat.label}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => {
-                      setSeverityFilters([stat.label.toLowerCase()]);
+                      setSeverityFilters((prev) =>
+                        prev.includes(key) ? prev.filter((x) => x !== key) : [key]
+                      );
                       document
                         .getElementById("issues")
                         ?.scrollIntoView({ behavior: "smooth" });
                     }}
-                    className={`glass-card flex flex-col justify-between rounded-lg p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/35 ${stat.ring}`}
+                    className={`glass-card flex flex-col justify-between rounded-lg p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/35 ${
+                      isActive ? "ring-1 ring-[#54e78b]/70 border-[#54e78b]/50" : stat.ring
+                    }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
@@ -1243,11 +1422,12 @@ export default function Home() {
                     <div className={`mt-3 font-display text-3xl font-bold ${stat.color}`}>
                       {stat.value}
                     </div>
-                    <span className="mt-1 font-mono text-[10px] text-zinc-500">
-                      Filter →
+                    <span className="mt-1 font-mono text-[10px] text-zinc-400">
+                      {isActive ? "Active · Clear" : "Filter →"}
                     </span>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </section>
@@ -1259,7 +1439,9 @@ export default function Home() {
             {/* Evidence Screenshot Viewer */}
             <section
               id="evidence"
-              className="glass-card animate-fade-up flex min-w-0 flex-col rounded-lg p-4 sm:p-5 lg:col-span-6 lg:h-[620px]"
+              className={`glass-card animate-fade-up flex min-w-0 flex-col rounded-lg p-4 transition-shadow duration-300 sm:p-5 lg:col-span-6 lg:h-[620px] ${
+                evidencePulse ? "ring-2 ring-[#54e78b]/70" : ""
+              }`}
             >
               <div className="mb-4">
                 <div className="font-mono text-xs uppercase tracking-widest text-emerald-400/80">
@@ -1312,26 +1494,46 @@ export default function Home() {
                   <div className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090d] p-1 text-xs">
                     <button
                       type="button"
-                      onClick={() => setShowAnnotated(true)}
+                      onClick={() => {
+                        setCompareMode(false);
+                        setShowAnnotated(true);
+                      }}
                       className={`inline-flex h-7 items-center rounded-md px-2.5 py-0 font-medium transition ${
-                        showAnnotated
+                        !compareMode && showAnnotated
                           ? "bg-[#54e78b]/20 text-[#54e78b]"
                           : "text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
-                      Annotated (Pillow)
+                      Annotated
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowAnnotated(false)}
+                      onClick={() => {
+                        setCompareMode(false);
+                        setShowAnnotated(false);
+                      }}
                       className={`inline-flex h-7 items-center rounded-md px-2.5 py-0 font-medium transition ${
-                        !showAnnotated
+                        !compareMode && !showAnnotated
                           ? "bg-white/10 text-white"
                           : "text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
                       Raw
                     </button>
+                    {job.screenshots?.[`${viewportTab}_raw`] &&
+                      job.screenshots?.[`${viewportTab}_annotated`] && (
+                        <button
+                          type="button"
+                          onClick={() => setCompareMode(true)}
+                          className={`inline-flex h-7 items-center rounded-md px-2.5 py-0 font-medium transition ${
+                            compareMode
+                              ? "bg-cyan-500/20 text-cyan-200"
+                              : "text-zinc-400 hover:text-zinc-200"
+                          }`}
+                        >
+                          Compare
+                        </button>
+                      )}
                   </div>
                 )}
               </div>
@@ -1347,7 +1549,16 @@ export default function Home() {
                   </div>
                 </div>
 
-                {activeScreenshot ? (
+                {compareMode &&
+                viewportTab !== "flow" &&
+                job.screenshots?.[`${viewportTab}_raw`] &&
+                job.screenshots?.[`${viewportTab}_annotated`] ? (
+                  <CompareScreenshotSlider
+                    rawSrc={`${API_BASE}${job.screenshots[`${viewportTab}_raw`]}`}
+                    annotatedSrc={`${API_BASE}${job.screenshots[`${viewportTab}_annotated`]}`}
+                    isMobile={viewportTab === "mobile"}
+                  />
+                ) : activeScreenshot ? (
                   viewportTab === "mobile" ? (
                     <div className="flex min-h-0 flex-1 items-center justify-center bg-[#060608] px-4 py-4">
                       <div className="mx-auto flex h-full max-h-[395px] w-full max-w-[240px] flex-col rounded-[1.5rem] border border-white/15 bg-[#0c0e13] p-2 shadow-lg">
@@ -1463,22 +1674,34 @@ export default function Home() {
               </div>
 
               <div className="hud-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
+                <AnimatePresence initial={false}>
                 {filteredIssues.length === 0 ? (
-                  <div className="rounded-xl border border-[#54e78b]/25 bg-[#54e78b]/10 p-8 text-center text-sm text-[#54e78b]">
+                  <motion.div
+                    key="no-issues"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="rounded-xl border border-[#54e78b]/25 bg-[#54e78b]/10 p-8 text-center text-sm text-[#54e78b]"
+                  >
                     No issues match the selected filters.
-                  </div>
+                  </motion.div>
                 ) : (
                   filteredIssues.map((issue) => {
                     const sev = SEVERITY_STYLES[issue.severity] || SEVERITY_STYLES.low;
                     const isOpen = expandedIssueId === issue.id;
                     return (
-                      <div
+                      <motion.div
+                        layout
                         key={issue.id}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.18, ease: "easeOut" }}
                         className={`rounded-xl border bg-[#09090b]/80 transition ${sev.border}`}
                       >
                         <button
                           type="button"
-                          onClick={() => setExpandedIssueId(isOpen ? null : issue.id)}
+                          onClick={() => handleToggleIssue(issue, isOpen)}
                           aria-expanded={isOpen}
                           className="flex w-full items-start justify-between gap-3 p-3.5 text-left"
                         >
@@ -1525,25 +1748,34 @@ export default function Home() {
                               {issue.description}
                             </p>
                             {issue.target && (
-                              <div className="overflow-x-auto rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 font-mono text-[11px] text-cyan-300">
-                                <span className="text-zinc-500">target: </span>
-                                {issue.target}
+                              <div className="flex items-center justify-between gap-2 overflow-x-auto rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 font-mono text-[11px] text-cyan-300">
+                                <div className="min-w-0 truncate">
+                                  <span className="text-zinc-500">target: </span>
+                                  {issue.target}
+                                </div>
+                                <CopyButton text={issue.target} label="Copy Selector" />
                               </div>
                             )}
                             {issue.recommendation && (
-                              <div className="rounded-md border border-white/10 bg-[#08090d] p-3 text-zinc-200">
-                                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#54e78b]">
-                                  Fix // Recommendation:{" "}
-                                </span>
-                                <span>{issue.recommendation}</span>
+                              <div className="space-y-2 rounded-md border border-white/10 bg-[#08090d] p-3 text-zinc-200">
+                                <div>
+                                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#54e78b]">
+                                    Fix // Recommendation:{" "}
+                                  </span>
+                                  <span>{issue.recommendation}</span>
+                                </div>
+                                <div className="flex justify-end">
+                                  <CopyButton text={issue.recommendation} label="Copy Fix" />
+                                </div>
                               </div>
                             )}
                           </div>
                         )}
-                      </div>
+                      </motion.div>
                     );
                   })
                 )}
+                </AnimatePresence>
               </div>
             </section>
           </div>
@@ -1636,6 +1868,7 @@ export default function Home() {
                             >
                               {isFirstParty ? "1st-party" : "3rd-party"}
                             </span>
+                            <CopyButton text={ep.url} label="Copy endpoint URL" iconOnly />
                           </div>
                         </td>
                         <td className="py-2.5 text-right align-middle">
