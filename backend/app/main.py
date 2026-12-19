@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 import uuid
 from datetime import datetime, timezone
+from typing import Any, Callable, Coroutine
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -54,6 +56,20 @@ def _compute_summary(issues: list[Issue]) -> ScanSummary:
     )
 
 
+def _run_playwright_coro(
+    coro_fn: Callable[..., Coroutine[Any, Any, Any]], *args: Any
+) -> Any:
+    """Run an async Playwright coroutine in a fresh ProactorEventLoop on Windows."""
+    if sys.platform == "win32":
+        loop = asyncio.ProactorEventLoop()
+        asyncio.set_event_loop(loop)
+        try:
+            return loop.run_until_complete(coro_fn(*args))
+        finally:
+            loop.close()
+    return asyncio.run(coro_fn(*args))
+
+
 async def _execute_scan(job_id: str) -> None:
     job = get_job(job_id)
     if not job:
@@ -68,8 +84,8 @@ async def _execute_scan(job_id: str) -> None:
         if 1 in job.layers:
             job.progress_message = "Running Layer 1: UI & Accessibility scan..."
             save_job(job)
-            l1_issues, l1_shots = await run_layer1_scan(
-                job.url, job.job_id, SCREENSHOTS_DIR
+            l1_issues, l1_shots = await asyncio.to_thread(
+                _run_playwright_coro, run_layer1_scan, job.url, job.job_id, SCREENSHOTS_DIR
             )
             all_issues.extend(l1_issues)
             screenshots.update(l1_shots)
@@ -77,8 +93,8 @@ async def _execute_scan(job_id: str) -> None:
         if 2 in job.layers:
             job.progress_message = "Running Layer 2: Interactive Flows & Network scan..."
             save_job(job)
-            l2_issues, l2_endpoints, l2_shots = await run_layer2_scan(
-                job.url, job.job_id, SCREENSHOTS_DIR
+            l2_issues, l2_endpoints, l2_shots = await asyncio.to_thread(
+                _run_playwright_coro, run_layer2_scan, job.url, job.job_id, SCREENSHOTS_DIR
             )
             all_issues.extend(l2_issues)
             discovered_endpoints.extend(l2_endpoints)
@@ -104,9 +120,10 @@ async def _execute_scan(job_id: str) -> None:
         job.completed_at = datetime.now(timezone.utc).isoformat()
         save_job(job)
     except Exception as exc:
+        err_msg = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
         job.status = "failed"
-        job.error = str(exc)
-        job.progress_message = f"Failed: {exc}"
+        job.error = err_msg
+        job.progress_message = f"Failed: {err_msg}"
         job.completed_at = datetime.now(timezone.utc).isoformat()
         save_job(job)
 
