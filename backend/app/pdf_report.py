@@ -18,6 +18,7 @@ PLAIN_ENGLISH_IMPACT: dict[str, str] = {
     "Keyboard Navigation": "Users navigating with the Tab key jump out of order, which feels confusing or broken.",
     "Keyboard Trap": "Keyboard-only users can get stuck in one spot and cannot tab away to continue using the site.",
     "JS Crash": "A background script crashed during interaction—buttons, forms, or menus may silently stop working.",
+    "Interactive Flow": "A visible button appeared unresponsive—clicking it did not update the page, open a menu, or make a request.",
     "Console Error": "The browser logged a hidden error while loading or clicking around, which can cause broken behavior.",
     "CORS Error": "The browser blocked your website from fetching data or resources due to mismatched server permissions.",
     "Broken Asset": "An image, script, or resource failed to load, leaving missing visuals or broken features.",
@@ -267,11 +268,12 @@ def _build_report_html(job: ScanJob, screenshots_dir: Path) -> str:
                         f" · Location: x={int(iss.bbox.x)}px, y={int(iss.bbox.y)}px "
                         f"({int(iss.bbox.width)}×{int(iss.bbox.height)}px)"
                     )
+                page_label = f" · {iss.page_url}" if iss.page_url else ""
                 per_issue_shot_html = (
                     f'<div style="margin:6px 0;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;background:#0f172a;">'
                     f'<img src="{shot_uri}" alt="Evidence for {esc(iss.id)}" style="display:block;width:100%;max-height:210px;object-fit:contain;" />'
                     f'<div style="padding:3px 8px;background:#f8fafc;color:#475569;font-family:ui-monospace,monospace;font-size:8.5px;border-top:1px solid #e2e8f0;">'
-                    f'{esc(iss.id)} · {esc(iss.viewport or "all")} view{esc(loc_str)}'
+                    f'{esc(iss.id)} · {esc(iss.viewport or "all")} view{esc(loc_str)}{esc(page_label)}'
                     f"</div></div>"
                 )
         issue_cards += f"""

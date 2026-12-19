@@ -99,6 +99,7 @@ interface Issue {
   viewport?: "desktop" | "mobile" | "all";
   bbox?: { x: number; y: number; width: number; height: number };
   screenshot_path?: string;
+  page_url?: string;
   recommendation?: string;
 }
 
@@ -667,6 +668,7 @@ function RecentScansDrawer({
 export default function Home() {
   const [url, setUrl] = useState("https://example.com");
   const [layers, setLayers] = useState<number[]>([1, 2, 3]);
+  const [maxPages, setMaxPages] = useState<number>(1);
   const [job, setJob] = useState<ScanJob | null>(null);
   const [recentJobs, setRecentJobs] = useState<ScanJob[]>([]);
   const [loading, setLoading] = useState(false);
@@ -867,7 +869,7 @@ export default function Home() {
       const res = await fetch(`${API_BASE}/api/scans`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
-        body: JSON.stringify({ url: normalized, layers }),
+        body: JSON.stringify({ url: normalized, layers, max_pages: maxPages }),
       });
       if (res.status === 401) {
         localStorage.removeItem("blindspot_token");
@@ -1148,28 +1150,50 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* 1-Click Demo Preset Chips */}
-              <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-3 text-xs">
-                <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                  Try:
-                </span>
-                {[
-                  { label: "example.com", value: "https://example.com" },
-                  {
-                    label: "broken_images",
-                    value: "https://the-internet.herokuapp.com/broken_images",
-                  },
-                  { label: "Self-Audit", value: "http://localhost:3000/" },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => setUrl(preset.value)}
-                    className="inline-flex h-7 items-center rounded-md border border-white/15 bg-[#08090d] px-2.5 font-mono text-[11px] text-zinc-200 transition hover:border-[#54e78b]/50 hover:text-[#54e78b]"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+              {/* 1-Click Demo Preset Chips + Max Pages */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                    Try:
+                  </span>
+                  {[
+                    { label: "example.com", value: "https://example.com" },
+                    {
+                      label: "broken_images",
+                      value: "https://the-internet.herokuapp.com/broken_images",
+                    },
+                    { label: "Self-Audit", value: "http://localhost:3000/" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setUrl(preset.value)}
+                      className="inline-flex h-7 items-center rounded-md border border-white/15 bg-[#08090d] px-2.5 font-mono text-[11px] text-zinc-200 transition hover:border-[#54e78b]/50 hover:text-[#54e78b]"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                    Pages:
+                  </span>
+                  {[1, 2, 3, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setMaxPages(n)}
+                      aria-pressed={maxPages === n}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-[11px] font-medium transition ${
+                        maxPages === n
+                          ? "border-[#54e78b]/60 bg-[#0d2417] text-[#54e78b]"
+                          : "border-white/15 bg-[#08090d] text-zinc-300 hover:border-white/30"
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
               </div>
             </form>
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from urllib.parse import urljoin, urlparse
 from PIL import Image, ImageDraw, ImageFont
 from playwright.async_api import async_playwright, Page
 
@@ -308,7 +309,7 @@ def _annotate_screenshot(
 def _annotate_single_issue(
     raw_path: Path, issue_path: Path, issue: Issue
 ) -> None:
-    """Save a screenshot highlighting ONLY this single issue's bounding box."""
+    """Crop a padded region around this issue's element and draw a highlight box."""
     if not issue.bbox:
         return
     issue_path.parent.mkdir(parents=True, exist_ok=True)
@@ -324,7 +325,7 @@ def _annotate_single_issue(
         return
 
     color = SEVERITY_COLORS.get(issue.severity, (220, 38, 38))
-    draw.rectangle([x1, y1, x2, y2], outline=color, width=4)
+    draw.rectangle([x1, y1, x2, y2], outline=color, width=3)
 
     tag = f"{issue.id}"
     tag_w = max(36, len(tag) * 7 + 10)
@@ -332,7 +333,14 @@ def _annotate_single_issue(
     draw.rectangle([x1, label_y, x1 + tag_w, label_y + 18], fill=color)
     draw.text((x1 + 5, label_y + 3), tag, fill=(255, 255, 255), font=font)
 
-    img.save(issue_path, format="PNG")
+    # Crop padded region around the highlighted element
+    pad_x, pad_y = 90, 65
+    cx1 = max(0, x1 - pad_x)
+    cy1 = max(0, label_y - pad_y)
+    cx2 = min(img.width, x2 + pad_x)
+    cy2 = min(img.height, y2 + pad_y)
+    cropped = img.crop((cx1, cy1, cx2, cy2))
+    cropped.save(issue_path, format="PNG")
 
 
 def stamp_annotation_summary(
@@ -363,12 +371,54 @@ def stamp_annotation_summary(
         combined.save(annotated_path, format="PNG")
 
 
+SKIP_EXTENSIONS = (".pdf", ".zip", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".csv", ".doc", ".docx")
+
+
+async def _discover_same_origin_links(page: Page, base_url: str, max_pages: int) -> list[str]:
+    """Discover up to max_pages unique same-origin URLs starting with base_url."""
+    urls: list[str] = [base_url]
+    if max_pages <= 1:
+        return urls
+    parsed_base = urlparse(base_url)
+    base_origin = f"{parsed_base.scheme}://{parsed_base.netloc}"
+    try:
+        hrefs: list[str] = await page.evaluate(
+            "() => Array.from(document.querySelectorAll('a[href]')).map(a => a.getAttribute('href') || '').slice(0, 60)"
+        )
+    except Exception:
+        return urls
+
+    seen = {base_url.rstrip("/")}
+    for href in hrefs:
+        if len(urls) >= max_pages:
+            break
+        raw = href.strip()
+        if not raw or raw.startswith(("#", "mailto:", "tel:", "javascript:")):
+            continue
+        lower = raw.lower()
+        if "logout" in lower or "signout" in lower or "sign-out" in lower:
+            continue
+        abs_url = urljoin(base_url, raw).split("#")[0]
+        p = urlparse(abs_url)
+        if f"{p.scheme}://{p.netloc}" != base_origin:
+            continue
+        if p.path.lower().endswith(SKIP_EXTENSIONS):
+            continue
+        norm = abs_url.rstrip("/")
+        if norm in seen:
+            continue
+        seen.add(norm)
+        urls.append(abs_url)
+    return urls
+
+
 async def run_layer1_scan(
-    url: str, job_id: str, screenshots_dir: Path
+    url: str, job_id: str, screenshots_dir: Path, max_pages: int = 1
 ) -> tuple[list[Issue], dict[str, str]]:
-    """Run Layer 1 UI & Accessibility scan on desktop and mobile viewports."""
+    """Run Layer 1 UI & Accessibility scan on desktop and mobile viewports (with optional multi-page crawl)."""
     job_dir = screenshots_dir / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
+    max_pages = max(1, min(5, max_pages))
 
     issues: list[Issue] = []
     screenshots: dict[str, str] = {}
@@ -382,74 +432,97 @@ async def run_layer1_scan(
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
         try:
-            for vp_name, vp_size, is_mobile in viewports:
-                context = await browser.new_context(
-                    viewport=vp_size,
-                    is_mobile=is_mobile,
-                    has_touch=is_mobile,
-                )
-                page = await context.new_page()
-                await page.goto(url, wait_until="domcontentloaded", timeout=25000)
+            # Discover pages once from the landing page if max_pages > 1
+            pages_to_scan = [url]
+            if max_pages > 1:
+                disc_ctx = await browser.new_context(viewport={"width": 1440, "height": 900})
+                disc_page = await disc_ctx.new_page()
                 try:
-                    await page.wait_for_load_state("networkidle", timeout=5000)
+                    await disc_page.goto(url, wait_until="domcontentloaded", timeout=20000)
+                    pages_to_scan = await _discover_same_origin_links(disc_page, url, max_pages)
                 except Exception:
-                    pass
+                    pages_to_scan = [url]
+                finally:
+                    await disc_ctx.close()
 
-                raw_file = job_dir / f"{vp_name}.png"
-                annotated_file = job_dir / f"{vp_name}_annotated.png"
-                await page.screenshot(path=str(raw_file), full_page=False)
-
-                raw_findings = []
-                for attempt in range(2):
+            for page_idx, target_url in enumerate(pages_to_scan):
+                is_landing = page_idx == 0
+                for vp_name, vp_size, is_mobile in viewports:
+                    context = await browser.new_context(
+                        viewport=vp_size,
+                        is_mobile=is_mobile,
+                        has_touch=is_mobile,
+                    )
+                    page = await context.new_page()
                     try:
-                        raw_findings = await page.evaluate(DOM_AUDIT_JS)
-                        break
-                    except Exception:
-                        if attempt == 1:
-                            raise
-                        await page.wait_for_load_state("domcontentloaded", timeout=10000)
-                        await page.wait_for_timeout(500)
+                        await page.goto(target_url, wait_until="domcontentloaded", timeout=25000)
+                        try:
+                            await page.wait_for_load_state("networkidle", timeout=5000)
+                        except Exception:
+                            pass
 
-                if vp_name == "desktop":
-                    try:
-                        raw_findings.extend(await _check_keyboard_trap(page))
+                        raw_file = job_dir / (
+                            f"{vp_name}.png" if is_landing else f"p{page_idx}_{vp_name}.png"
+                        )
+                        annotated_file = job_dir / f"{vp_name}_annotated.png"
+                        await page.screenshot(path=str(raw_file), full_page=False)
+
+                        raw_findings = []
+                        for attempt in range(2):
+                            try:
+                                raw_findings = await page.evaluate(DOM_AUDIT_JS)
+                                break
+                            except Exception:
+                                if attempt == 1:
+                                    raise
+                                await page.wait_for_load_state("domcontentloaded", timeout=10000)
+                                await page.wait_for_timeout(500)
+
+                        if vp_name == "desktop" and is_landing:
+                            try:
+                                raw_findings.extend(await _check_keyboard_trap(page))
+                            except Exception:
+                                pass
+
+                        vp_issues: list[Issue] = []
+                        for f in raw_findings:
+                            bbox_data = f.get("bbox")
+                            bbox = BoundingBox(**bbox_data) if bbox_data else None
+                            issue_id = f"L1-{issue_counter}"
+                            issue_shot_path = f"/screenshots/{job_id}/{vp_name}_annotated.png"
+                            issue = Issue(
+                                id=issue_id,
+                                layer=1,
+                                severity=f["severity"],
+                                category=f["category"],
+                                title=f["title"],
+                                description=f["description"],
+                                target=f.get("target"),
+                                viewport=vp_name,
+                                bbox=bbox,
+                                page_url=target_url,
+                                screenshot_path=issue_shot_path,
+                                recommendation=f.get("recommendation"),
+                            )
+                            if bbox:
+                                per_issue_file = job_dir / f"{job_id}_{issue_id}.png"
+                                _annotate_single_issue(raw_file, per_issue_file, issue)
+                                if per_issue_file.exists():
+                                    issue.screenshot_path = f"/screenshots/{job_id}/{job_id}_{issue_id}.png"
+                            vp_issues.append(issue)
+                            issues.append(issue)
+                            issue_counter += 1
+
+                        if is_landing:
+                            _annotate_screenshot(raw_file, annotated_file, vp_issues)
+                            screenshots[f"{vp_name}_raw"] = f"/screenshots/{job_id}/{vp_name}.png"
+                            screenshots[f"{vp_name}_annotated"] = (
+                                f"/screenshots/{job_id}/{vp_name}_annotated.png"
+                            )
                     except Exception:
                         pass
-
-                vp_issues: list[Issue] = []
-                for f in raw_findings:
-                    bbox_data = f.get("bbox")
-                    bbox = BoundingBox(**bbox_data) if bbox_data else None
-                    issue_id = f"L1-{issue_counter}"
-                    issue_shot_path = f"/screenshots/{job_id}/{vp_name}_annotated.png"
-                    issue = Issue(
-                        id=issue_id,
-                        layer=1,
-                        severity=f["severity"],
-                        category=f["category"],
-                        title=f["title"],
-                        description=f["description"],
-                        target=f.get("target"),
-                        viewport=vp_name,
-                        bbox=bbox,
-                        screenshot_path=issue_shot_path,
-                        recommendation=f.get("recommendation"),
-                    )
-                    if bbox:
-                        per_issue_file = job_dir / "issues" / f"{issue_id}.png"
-                        _annotate_single_issue(raw_file, per_issue_file, issue)
-                        if per_issue_file.exists():
-                            issue.screenshot_path = f"/screenshots/{job_id}/issues/{issue_id}.png"
-                    vp_issues.append(issue)
-                    issues.append(issue)
-                    issue_counter += 1
-
-                _annotate_screenshot(raw_file, annotated_file, vp_issues)
-                screenshots[f"{vp_name}_raw"] = f"/screenshots/{job_id}/{vp_name}.png"
-                screenshots[f"{vp_name}_annotated"] = (
-                    f"/screenshots/{job_id}/{vp_name}_annotated.png"
-                )
-                await context.close()
+                    finally:
+                        await context.close()
         finally:
             await browser.close()
 

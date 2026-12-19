@@ -167,6 +167,13 @@ async def run_layer2_scan(
         page.on("pageerror", on_page_error)
         page.on("console", on_console)
         page.on("requestfailed", on_request_failed)
+        request_counter = 0
+
+        def on_request(_req: Request) -> None:
+            nonlocal request_counter
+            request_counter += 1
+
+        page.on("request", on_request)
         page.on("response", on_response)
 
         try:
@@ -201,8 +208,43 @@ async def run_layer2_scan(
                     if not _is_safe_label(label):
                         continue
                     current_action = f"Click '{label[:40]}'"
+                    before_url = page.url
+                    before_req_count = request_counter
+                    try:
+                        before_dom = await page.evaluate(
+                            "() => document.body ? document.body.innerHTML.length : 0"
+                        )
+                    except Exception:
+                        before_dom = -1
+
                     await btn.click(timeout=2000)
                     await page.wait_for_timeout(500)
+
+                    after_url = page.url
+                    after_req_count = request_counter
+                    try:
+                        after_dom = await page.evaluate(
+                            "() => document.body ? document.body.innerHTML.length : 0"
+                        )
+                    except Exception:
+                        after_dom = before_dom
+
+                    # Flag button if clicking it caused zero observable effect
+                    if (
+                        after_url == before_url
+                        and after_req_count == before_req_count
+                        and before_dom != -1
+                        and after_dom == before_dom
+                    ):
+                        add_issue(
+                            severity="low",
+                            category="Interactive Flow",
+                            title="Possibly unresponsive button",
+                            description=f"Clicking button '{label[:40]}' produced no navigation, DOM change, or network request.",
+                            target=f"button:{label[:40]}",
+                            recommendation="Verify this button has a working click handler or remove dead UI controls.",
+                        )
+
                     # If click navigated off-origin, return to base URL
                     if not page.url.startswith(base_origin):
                         await page.goto(url, wait_until="domcontentloaded", timeout=15000)
