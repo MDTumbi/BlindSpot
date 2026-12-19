@@ -192,9 +192,12 @@ DOM_AUDIT_JS = """
     if (r.top >= vh || r.bottom <= 0) continue;
 
     const style = window.getComputedStyle(el);
+    // Skip gradient-clipped transparent text (e.g. bg-clip-text text-transparent)
+    if (style.webkitBackgroundClip === 'text' || style.backgroundClip === 'text') continue;
     const fg = parseRgba(style.color);
+    if (!fg || fg[3] < 0.1) continue;
     const bg = getBg(el);
-    if (!fg || !bg) continue;
+    if (!bg) continue;
     const l1 = luminance(fg);
     const l2 = luminance(bg);
     const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);

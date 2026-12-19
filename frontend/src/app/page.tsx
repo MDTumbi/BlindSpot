@@ -986,8 +986,8 @@ export default function Home() {
                         aria-pressed={active}
                         className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition ${
                           active
-                            ? "border-cyan-400/50 bg-cyan-500/15 text-cyan-200"
-                            : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                            ? "border-cyan-400/60 bg-[#0c2329] text-cyan-100"
+                            : "border-white/20 bg-[#08090d] text-zinc-200 hover:border-white/40 hover:text-white"
                         }`}
                       >
                         <span
