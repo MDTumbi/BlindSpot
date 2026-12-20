@@ -2,6 +2,8 @@
 
 **3-Layer End-to-End Website Auditor from a Single URL**
 
+**Live Demo:** [https://blindspot-neon.vercel.app](https://blindspot-neon.vercel.app)
+
 BlindSpot crawls a website from a single URL and audits it across three layers—visual UI & accessibility, interactive flows & network reliability, and API/security posture—then produces an executive summary and a downloadable dual-audience A4 PDF report (plain-English + technical).
 
 ---
@@ -83,6 +85,7 @@ All variables are optional unless using that specific integration:
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Optional GitHub OAuth 2.0 sign-in |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` | Optional SMTP settings for OTP & auth emails |
 | `FRONTEND_ORIGIN` | Frontend URL for OAuth redirects (default: `http://localhost:3000`) |
+| `BACKEND_PUBLIC_URL` | Public backend URL for OAuth callbacks (default: `http://localhost:8000`) |
 
 ---
 
