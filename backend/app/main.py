@@ -409,8 +409,9 @@ def me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     return {"user": user}
 
 
-GOOGLE_REDIRECT_URI = "http://localhost:8000/api/auth/google/callback"
-FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
+BACKEND_PUBLIC_URL = os.getenv("BACKEND_PUBLIC_URL", "http://localhost:8000").rstrip("/")
+GOOGLE_REDIRECT_URI = f"{BACKEND_PUBLIC_URL}/api/auth/google/callback"
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000").rstrip("/")
 
 
 @app.get("/api/auth/google/login")
@@ -488,7 +489,7 @@ async def google_callback(
     )
 
 
-GITHUB_REDIRECT_URI = "http://localhost:8000/api/auth/github/callback"
+GITHUB_REDIRECT_URI = f"{BACKEND_PUBLIC_URL}/api/auth/github/callback"
 
 
 @app.get("/api/auth/github/login")
